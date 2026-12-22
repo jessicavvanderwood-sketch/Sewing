@@ -57,7 +57,12 @@ const fittingRender = (() => {
         float light = shading == 2.0
           ? .64 + .33 * key + .10 * fill + .11 * rim
           : .91 + .15 * key + .04 * fill;
-        gl_FragColor = vec4(color.rgb * light, color.a);
+        float edge=pow(1.0-abs(n.z),3.0);
+        float shine=pow(max(dot(n,normalize(vec3(-.38,-.5,1.65))),0.0),26.0);
+        vec3 soft=vec3(.15,.13,.12)*rim+vec3(.055,.047,.04)*shine;
+        vec3 skin=color.rgb*(vec3(.51,.43,.41)+.53*key+.14*fill)+soft;
+        vec3 cloth=color.rgb*(.75+.32*key+.10*fill)+.085*edge+.045*shine;
+        gl_FragColor=vec4(shading==2.0?skin:cloth,color.a);
       }
     `);
     gl.linkProgram(program);
@@ -94,6 +99,71 @@ const fittingRender = (() => {
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.drawArrays(mode, 0, data.length / stride);
     }
+    let hairCache;
+    function drawWaves(points){
+      if(!points?.[12305])return;
+      if(hairCache?.points===points){drawArray(hairCache.data,gl.TRIANGLES,0);return}
+      const l=points[5708],r=points[12305],o=l.map((x,i)=>(x+r[i])/2);
+      const horiz=r.map((x,i)=>(x-l[i])/1.406);
+      const up=points[881].map((x,i)=>(x-o[i])/1.13);
+      const forward=points[291].map((x,i)=>(x-o[i]+.14*up[i])/1.11);
+      const result=[];
+      function vertex(x,y,z){return o.map((n,i)=>n+x*horiz[i]+y*up[i]+z*forward[i])}
+      // Layered locks start along the part and pass over the temples. A longer
+      // section falls forward over one shoulder, the other rests behind it.
+      for(const side of [-1,1])for(let j=0;j<42;j++){
+        const f=j/41,phase=j*2.399,lit=j%9===1||j===2;
+        const length=(side<0?3.65:3.15)+.35*Math.sin(phase)+f*.18;
+        const width=.088+.045*Math.sin(phase*3);
+        const shade=lit?[.43,.31,.225]:[.17,.12,.099];
+        let prev;
+        for(let k=0;k<=40;k++){
+          const t=k/40,arc=Math.min(1,t/.31)*Math.PI/2,fall=Math.max(0,(t-.31)/.69);
+          const turn=.68-2.05*f;
+          const wave=Math.sin(fall*11+phase*.04+.3*side)*Math.min(1,fall*6);
+          const x=side*((.81+.044*Math.cos(phase))*Math.sin(arc)*Math.cos(turn)+.003+.20*fall+wave*.128*Math.min(1,fall*4));
+          const y=(1.26-.41*(1-f)**4-.16*f)*Math.cos(arc)-fall*length;
+          const z=.81-1.43*f+(.14*Math.sin(arc))+.056*Math.sin(phase*3)+
+            (side<0&&f<.39?1.03:-.65)*Math.min(1,fall*2.4)+.125*wave*fall;
+          const w=width*(lit?.22:1)*(1-fall**4);
+          const a=vertex(x-side*w*(1.05+.2*fall),y-w*.48,z-w*.66+(lit?.043:0));
+          const b=vertex(x+side*w*(1.05+.2*fall),y+w*.48,z+w*.66+(lit?.043:0));
+          const light=(.83+.22*Math.cos(phase)+.15*wave+.21*Math.sin(arc*2));
+          const pigment=[...shade.map(c=>c*light),1];
+          if(prev)for(const v of [prev[0],prev[1],a,a,prev[1],b])result.push(...v,0,0,0,...pigment);
+          prev=[a,b];
+        }
+      }
+      hairCache={points,data:new Float32Array(result)};
+      drawArray(hairCache.data,gl.TRIANGLES,0);
+    }
+    function drawEyes(points) {
+      if(!points?.[13372])return;
+      // Construct two curved corneas from the actual posed eyelid landmarks.
+      // Each ring shares the orbit orientation, including on a tilted head.
+      const data=buffer('eyes',2*6*32*6*stride);
+      let offset=0;
+      for(const [upper,lower,inner,outer,back] of [[0,6776,60,25,1081],[6784,13372,6844,6809,7773]]){
+        const width=points[outer].map((x,i)=>x-points[inner][i]);
+        const up=points[upper].map((x,i)=>x-points[lower][i]);
+        const forward=points[upper].map((x,i)=>x-points[back][i]);
+        const center=up.map((v,i)=>points[lower][i]+.52*v-.045*width[i]);
+        function vertex(r,theta){
+          const x=r*Math.cos(theta),y=r*Math.sin(theta);
+          return center.map((v,i)=>v+width[i]*x*.55+up[i]*y*1.19+forward[i]*(.018-1.54*r*r));
+        }
+        const radii=[0,.12,.26,.48,.55,.67,1];
+        for(let j=0;j<6;j++)for(let q=0;q<32;q++){
+          const t=q*Math.PI/16,u=(q+1)*Math.PI/16;
+          const a=vertex(radii[j],t),b=vertex(radii[j+1],t),c=vertex(radii[j+1],u),d=vertex(radii[j],u);
+          const paint=j<=1?[.06,.045,.04,1]:j===2?[.29,.175,.105,1]:j===3?[.12,.08,.065,1]:[.65,.565,.48,1];
+          const pigment=j===1&&q===5?[1,.98,.93,1]:paint;
+          for(const point of [a,b,c,a,c,d]){writeVertex(data,offset,point,noNormal,pigment);offset+=stride}
+        }
+      }
+      drawArray(data,gl.TRIANGLES,0);
+    }
+    let lastSkin;
     function drawSkin(points, topology, skin) {
       if (!points?.length || !topology?.length) return;
       if (cachedTopology !== topology) {
@@ -107,24 +177,28 @@ const fittingRender = (() => {
       }
 
       const data = buffer('skin', points.length * stride);
-      const color = rgba(skin);
-      for (let i = 0; i < points.length; i++) writeVertex(data, i*stride, points[i], noNormal, color);
-      for (let i = 0; i < indices.length; i+=3) {
-        const a = indices[i], b = indices[i+1], c = indices[i+2];
-        const [x,y,z] = normal(points[a],points[b],points[c]);
-        for (let j = i; j < i+3; j++) {
-          const base = indices[j]*stride+3;
-          data[base] += x;
-          data[base+1] += y;
-          data[base+2] += z;
+      // During cloth simulation the posed skin and its normals stay fixed.
+      if(lastSkin?.points!==points||lastSkin.skin!==skin){
+        const color = rgba(skin);
+        for (let i = 0; i < points.length; i++) writeVertex(data, i*stride, points[i], noNormal, atelier.tint(i,color));
+        for (let i = 0; i < indices.length; i+=3) {
+          const a = indices[i], b = indices[i+1], c = indices[i+2];
+          const [x,y,z] = normal(points[a],points[b],points[c]);
+          for (let j = i; j < i+3; j++) {
+            const base = indices[j]*stride+3;
+            data[base] += x;
+            data[base+1] += y;
+            data[base+2] += z;
+          }
         }
+        lastSkin={points,skin};
       }
       gl.uniform1f(shading, 2);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
     }
 
-    return (context, {faces, skinPoints, skinTopology, skinColor, width, height, cx, cy, scale, markings=[]}) => {
+    return (context, {faces, skinPoints, skinTopology, skinColor, hair, width, height, cx, cy, scale, markings=[]}) => {
       if (gl.isContextLost() || !width || !height || !scale) return false;
       if (surface.width!==width) surface.width=width;
       if (surface.height!==height) surface.height=height;
@@ -195,6 +269,8 @@ const fittingRender = (() => {
       }
 
       drawSkin(skinPoints, skinTopology, skinColor);
+      drawEyes(skinPoints);
+      if(hair==='waves')drawWaves(skinPoints);
       drawArray(triangles(opaque,'cloth',true), gl.TRIANGLES, 1);
 
       const lines=[], circles=[], wideLines=[];

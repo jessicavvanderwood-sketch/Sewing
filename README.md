@@ -151,3 +151,13 @@ Use **Reanalyze photo** on an attached garment reference to update the suggested
 In **Fit and revise**, open **Shoulders and sleeves** to choose a shoulder construction, set the finished width and placement, and add cap, short, elbow, long, puff or bell sleeves to integrated shoulders. For a strapless garment, select **Strapless**. These changes carry into the saved revision and the work-order figures.
 
 For dresses and skirts, **Seated fit** adjusts upper-hip circumference, back seat depth, front lap room, knee room and extra center-back length. View **Sitting** to use **Add sitting ease**. Confirm those changes on a seated fitting sample before cutting the final fabric.
+
+## Drape studio
+
+Open **Drape studio**, select **Simulate drape** on a fabric, or enter from a garment preview. Select a saved wearer, pose, size, material and grain. Drag a fold in Pull cloth mode. Rotate with the slider, arrow keys or Rotate mode. Press Space on the canvas for a repeatable sideways pull. Turn the wind off before comparing identical pulls. Start wind runs continuously until stopped or the page closes. Strength is relative, with four camera-relative directions and optional gusts.
+
+The solver builds a position-based mesh from assembled preview faces. Shared nodes and structural, diagonal and second-neighbor constraints model directional stretch, shear and bend. The initial posed surface supplies the rest state, plus gravity, local restoration, upper attachment and approximate front/back body contact. The heat map displays local edge extension, with the 99th percentile across panels and the peak of that statistic. The percentages are visual estimates, not calibrated tensile-test measurements. The model does not solve seam failure, self-collision, or aerodynamics. Occluded layers and raised arms may clip. Changes to framing, pose or garment rebuild the simulation. Temporary material overrides affect this study only. Fit & revise carries the selected pattern, model and fabric preset into fitting.
+
+Face controls reshape the built-in CC0 MakeHuman mesh before rigging. Load a local JSON appearance (tone, hair, shape, age, jaw, nose and mouth) to preview it on the selected model. Save appearance stores the appearance locally by model ID. Imported OBJ meshes have their own topology. Use the measurement-based avatars for face customization. Keep actual measurements separate from appearance.
+
+Run regression tests with `node --test scripts/*.test.cjs`.

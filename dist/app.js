@@ -80,8 +80,8 @@ const modal = document.querySelector('#modal');
 const previewDialog = document.querySelector('#garment-preview-dialog');
 const notice = document.querySelector('#notice');
 studioUnits.watch(document.querySelector('#length-units'),view,modal,previewDialog);
-const titles = {overview:'Overview',design:'New custom piece',brand:'Brand Kit',library:'Pattern Library',fabrics:'Fabric Library',orders:'Work Orders',fitting:'Fit and revise garment',models:'Model Library',basics:'Sewing Basics'};
-const features = [['design','✧','Create an original garment or start from a reference photo.'],['library','▤','Browse patterns, try on garments in 3D, and revisit saved revisions.']];
+const titles = {drape:'Drape studio',overview:'Overview',design:'New custom piece',brand:'Brand Kit',library:'Pattern Library',fabrics:'Fabric Library',orders:'Work Orders',fitting:'Fit and revise garment',models:'Model Library',basics:'Sewing Basics'};
+const features = [['drape','≈','Pull a hem, change the grain or see how a dress moves in the wind.'],['design','✧','Create an original garment or start from a reference photo.'],['library','▤','Browse patterns, try on garments in 3D, and revisit saved revisions.']];
 const escape = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const allPatterns = () => [...patterns, ...state.custom];
 const getPattern = id => allPatterns().find(pattern => pattern.id === id);
@@ -299,7 +299,7 @@ function overview() {
   const activeOrders=state.orders.filter(order=>!isArchived('orders',order.id));
   const complete = activeOrders.filter(o => o.done.length === getOrderPattern(o).steps.length).length;
   const stats = [['▤',new Set(activeChoices(allPatterns(),'patterns').map(p=>p.family||p.id)).size,'Library styles'],['▣',activeOrders.length-complete,'Open work orders'],['✓',complete,'Completed orders']];
-  view.innerHTML = `<section class="hero"><div><div class="eyebrow">THE SEWING STUDIO</div><h1>Jessica’s Sewing<br>Dashboard</h1><p>Manage your patterns, plan the next make, and refine the fit in one workspace.</p><a class="button" href="#library">Browse patterns</a></div></section>
+  view.innerHTML = `<section class="hero"><div><div class="eyebrow">Vanderwood &nbsp; / &nbsp; Atelier</div><h1>Jessica’s <em>studio</em></h1><p>Cut a new silhouette, test its drape, or pick up your latest piece.</p><a class="button" href="#drape">Open drape studio &nbsp; ↗</a><a class="hero-link" href="#library">Browse patterns</a></div></section>
     <div class="stats">${stats.map(([icon,count,label])=>`<div class="stat"><span class="icon" aria-hidden="true">${icon}</span><div><b>${count}</b><span>${label}</span></div></div>`).join('')}</div>
     <section><div class="section-head"><h2>Studio tools</h2></div><div class="features">${features.map(([key,icon,description])=>`<a class="card feature" href="#${key}"><span class="icon" aria-hidden="true">${icon}</span><h3>${titles[key]}</h3><p>${description}</p></a>`).join('')}</div></section>
     <section class="section"><div class="section-head"><h2>Recent work orders</h2><a href="#orders">View all</a></div>${orderTable(activeOrders.slice(0,4))}</section>`;
@@ -372,7 +372,7 @@ function materialLibrary() {
       <div class="fabric-swatch" data-weave="${fabricFit.weave(item.name,item.category)}">${item.photo?`<img src="${escape(item.photo)}" alt="${escape(item.name)} uploaded swatch" loading="lazy">`:''}</div>
       <div class="pattern-body"><span class="badge">${escape(item.category)}</span><h3 class="tight">${escape(item.name)}</h3>
       <p>${item.gsm} g/m² · ${Math.round(item.cross*1000)/10}% crosswise · ${Math.round(item.length*1000)/10}% lengthwise</p>
-      <div class="actions">${showArchivedFabrics?'':`<button data-action="fit-fabric" data-id="${escape(item.name)}">Try this fabric on a garment</button>`}
+      <div class="actions">${showArchivedFabrics?'':`<button data-action="fit-fabric" data-id="${escape(item.name)}">Fit a garment</button><button class="secondary" data-action="drape-fabric" data-id="${escape(item.name)}">Simulate drape</button>`}
       <button class="secondary" data-action="archive-fabric" data-id="${escape(item.name)}">${showArchivedFabrics?'Restore':'Archive'}</button></div></div></article>`).join('') || '<p>No fabrics match your search.</p>';
   }
   search.addEventListener('input',drawResults);
@@ -742,7 +742,7 @@ function showGarmentPreview(pattern,{size,modelId}={}) {
         </div>
       </div>
     </section><section class="preview-settings" aria-label="Try-on controls">
-      <div class="preview-fit-fields">
+      <button type="button" id="go-drape">Pull cloth & test wind ↗</button><div class="preview-fit-fields">
         <label class="field">3D model<select id="preview-model">${modelOptions(startModel)}</select></label>
         <label class="field">Garment size<select id="preview-size" aria-describedby="preview-size-note">${garmentFit.sizes.map(value=>option(value,value===garmentFit.baseSize?'M · Saved fit':value,originalSize)).join('')}</select></label>
         <p id="preview-size-note" class="muted">${pattern.external?'Approximate publisher style and sizing. ':''}Sizes are relative to this garment’s base fit. Changing the model keeps the selected garment size.</p>
@@ -753,6 +753,10 @@ function showGarmentPreview(pattern,{size,modelId}={}) {
     </section></div>`;
   const canvas=previewDialog.querySelector('#preview-canvas');
   const modelField=previewDialog.querySelector('#preview-model');
+  previewDialog.querySelector('#go-drape').onclick=()=>{
+    previewDialog.close();if(modal.open)modal.close();
+    atelier.open({pattern:pattern.id,model:modelField.value,size:sizeField.value,fabric:fabric.fabricName});
+  };
   const sizeField=previewDialog.querySelector('#preview-size');
   const rotationField=previewDialog.querySelector('#preview-rotation');
   const tiltField=previewDialog.querySelector('#preview-tilt');
@@ -1180,10 +1184,10 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
   const height = canvas.height;
   const lifted=analysis?.pose?.arm||0;
   const shoulderRaising=Math.max(0,lifted-.45*(analysis?.pose?.reach||0)-.12*(analysis?.pose?.sit||0));
-  const zoom=fabricFit.clamp(Number(analysis?.editor?.zoom)||1,.7,1.45);
+  const zoom=analysis?.studioZoom||fabricFit.clamp(Number(analysis?.editor?.zoom)||1,.7,1.45);
   const scale = Math.min(height * (thumbnail && pattern ? .44 : .345)/Math.max(1,(wearer.height||168)/174),width*.57)*(1-.21*lifted)*zoom;
   const cx = width/2;
-  const cy = height*(thumbnail && pattern ? .49 : .51+.05*lifted);
+  const cy = analysis?.studioZoom>3 ? height*.48+scale*1.025 : height*(thumbnail && pattern ? .49 : .51+.05*lifted);
   const faces = [];
   const markings = [];
   const surfaces = {};
@@ -2121,7 +2125,7 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
   const [floorX,floorY]=projectView(wearerRig.foot([0,1.127,.055]));
   context.ellipse(floorX,floorY+2,scale*.35,scale*.055,0,0,Math.PI*2);
   context.fill();
-  const skin = color(wearer.skin||'#d7b69d');
+  const skin = color(wearer.portrait?.tone||atelier.appearance(wearer)?.tone||wearer.skin||'#d7b69d');
   const calibrate=(rings,part)=>sewingModels.smoothRings(sewingModels.calibrated(body,rings,part,bustGeometry));
   const baseTorso=body.scan?modelCamera.rings(mannequin,body.scan):mannequin;
   const torso = calibrate(resize(baseTorso,0,0,0,{shoulder:modeledShoulder}),'torso');
@@ -4522,8 +4526,9 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     }
   }
   if (componentKeys.size) addFitComponents();
+  analysis?.capture?.({faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
   const depthRendered=(skinPoints||garmentLayers.length||componentKeys.size) && typeof fittingRender!=='undefined' && fittingRender.paint(context,{
-    faces,skinPoints,skinTopology,skinColor:skin,width,height,cx,cy,scale,markings
+    faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings
   });
   if (!depthRendered && skinPoints) {
     const channels=skin.slice(1).match(/../g).map(value=>parseInt(value,16));
@@ -4573,7 +4578,7 @@ function models() {
   const visible = allModels().filter(model=>isArchived('models',model.id)===showArchivedModels);
   view.innerHTML = heading('Model Library','Choose a female or male form, enter your measurements, or shape a custom form with your camera.')+
     `<div class="section-head"><h2>${showArchivedModels?'Archived models':'Saved models'}</h2><div class="actions"><button class="secondary" data-action="toggle-model-archive">${showArchivedModels?'Show active':'Show archive'}</button><button data-action="add-model">＋ Add custom model</button></div></div>
-    <div class="patterns">${visible.length?visible.map(model=>`<article class="card pattern"><div class="pattern-art"><canvas width="350" height="155" data-form="${escape(model.id)}" role="img" aria-label="${escape(model.name)} preview"></canvas></div><div class="pattern-body"><h3>${escape(model.name)}</h3><p>${sewingModels.profiles[sewingModels.profileOf(model)]} · ${model.mesh?'Imported OBJ':model.scan?'Camera-shaped form':'Measurement-based form'} · Chest ${model.bust} cm · Waist ${model.waist} cm · Hip ${model.hip} cm</p>${sewingModels.summary(model)?`<p>${sewingModels.summary(model)}</p>`:''}<div class="actions">${showArchivedModels?'':`<button data-action="choose-model" data-id="${escape(model.id)}">Fit a garment</button>${state.models.includes(model)?`<button class="secondary" data-action="edit-model" data-id="${escape(model.id)}">Edit</button>`:''}`}<button class="secondary" data-action="archive-model" data-id="${escape(model.id)}">${showArchivedModels?'Restore':'Archive'}</button></div></div></article>`).join(''):'<p>No models in this view.</p>'}</div>`;
+    <div class="patterns">${visible.length?visible.map(model=>`<article class="card pattern"><div class="pattern-art"><canvas width="540" height="450" data-form="${escape(model.id)}" role="img" aria-label="${escape(model.name)} preview"></canvas></div><div class="pattern-body"><h3>${escape(model.name)}</h3><p>${sewingModels.profiles[sewingModels.profileOf(model)]} · ${model.mesh?'Imported OBJ':model.scan?'Camera-shaped form':'Measurement-based form'} · Chest ${model.bust} cm · Waist ${model.waist} cm · Hip ${model.hip} cm</p>${sewingModels.summary(model)?`<p>${sewingModels.summary(model)}</p>`:''}<div class="actions">${showArchivedModels?'':`<button data-action="choose-model" data-id="${escape(model.id)}">Fit a garment</button><button class="secondary" data-action="drape-model" data-id="${escape(model.id)}">Drape studio</button>${state.models.includes(model)?`<button class="secondary" data-action="edit-model" data-id="${escape(model.id)}">Edit</button>`:''}`}<button class="secondary" data-action="archive-model" data-id="${escape(model.id)}">${showArchivedModels?'Restore':'Archive'}</button></div></div></article>`).join(''):'<p>No models in this view.</p>'}</div>`;
   for (const canvas of view.querySelectorAll('canvas')) drawModel(canvas,null,-.12,{},getModel(canvas.dataset.form),true);
 }
 
@@ -8646,13 +8651,13 @@ function render() {
   fitCleanup = undefined;
   const route = location.hash.slice(1);
   const page = Object.hasOwn(titles,route)?route:'overview';
-  const section=page==='design'||page==='fitting'?'library':page;
+  const section=page==='fitting'?'library':page;
   document.querySelector('#page-name').textContent = titles[section];
   for (const link of document.querySelectorAll('nav a')) {
     if (link.hash === '#'+section) link.setAttribute('aria-current','page');
     else link.removeAttribute('aria-current');
   }
-  ({overview,design:designStudio,brand,library,fabrics:materialLibrary,orders,fitting,models,basics})[page]();
+  ({overview,drape:atelier.studio,design:designStudio,brand,library,fabrics:materialLibrary,orders,fitting,models,basics})[page]();
   studioUnits.refresh(view);
 }
 document.addEventListener('click',event=>{
@@ -8680,6 +8685,8 @@ document.addEventListener('click',event=>{
     case 'upload-fabric': uploadFabric();break;
     case 'fabric-archive-toggle': showArchivedFabrics=!showArchivedFabrics;materialLibrary();break;
     case 'archive-fabric': archiveItem('fabrics',id);materialLibrary();break;
+    case 'drape-fabric':atelier.open({fabric:id});break;
+    case 'drape-model':atelier.open({model:id});break;
     case 'fit-fabric': preferredFabric=id;startFit(fitPattern);break;
     case 'add-model': addModel(); break;
     case 'edit-model': addModel(getModel(id)); break;

@@ -492,6 +492,7 @@ const humanPreview = (() => {
     });
     const joints=profile.arm.map(point=>shaped(normalized(point),1).slice(0,3));
     const legJoints=profile.leg.map(point=>shaped(normalized(point)).slice(0,3));
+    atelier.sculpt(vertices,body,cm*unit);
     relaxKnees(vertices,legJoints);
     return {vertices,joints,legJoints};
   }
@@ -816,12 +817,14 @@ const humanPreview = (() => {
     const scale=Math.min(height*.35/Math.max(1,(body.height||168)/170),width*.8);
     const sin=Math.sin(angle),cos=Math.cos(angle);
     const points=fit(body).vertices.map(([x,y,z])=>[x*cos-z*sin,y,x*sin+z*cos]);
-    const skin=(body.skin||'#d7b69d').match(/[a-f\d]{2}/gi).map(value=>parseInt(value,16));
+    const skin=(atelier.appearance(body)?.tone||body.skin||'#d7b69d').match(/[a-f\d]{2}/gi).map(value=>parseInt(value,16));
     context.clearRect(0,0,width,height);
     context.beginPath();
     context.ellipse(width/2,height*.515+1.128*scale,scale*.34,scale*.043,0,0,2*Math.PI);
     context.fillStyle='#3a1e271f';
     context.fill();
+    const skinColor=atelier.appearance(body)?.tone||body.skin||'#d7b69d';
+    if(fittingRender.paint(context,{faces:[],skinPoints:points,skinTopology:topology,skinColor,hair:atelier.appearance(body)?.hair,width,height,cx:width/2,cy:height*.515,scale}))return;
     if (studio===undefined) {
       try { studio=studioRenderer(); } catch { studio=null; }
     }
