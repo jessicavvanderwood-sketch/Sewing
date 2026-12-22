@@ -75,6 +75,10 @@ try {
     state = {...state,...saved,archive:{...initial.archive,...saved.archive},brand:wasStarter?{...vanderwoodBrand}:{...initial.brand,...saved.brand}};
   }
 } catch {}
+// Give new workspaces an editable sample without changing an existing Jessica.
+if(!state.models.some(b=>/^jessica\b/i.test(b.name)||b.id==='jessica-studio')){
+  state.models.push({...sewingModels.defaults[0],id:'jessica-studio',name:'Jessica',skin:'#c98c71',sample:true});
+}
 const view = document.querySelector('#view');
 const modal = document.querySelector('#modal');
 const previewDialog = document.querySelector('#garment-preview-dialog');
@@ -8649,7 +8653,7 @@ let fitCleanup;
 function render() {
   fitCleanup?.();
   fitCleanup = undefined;
-  const route = location.hash.slice(1);
+  const route = location.hash.slice(1) || (window.matchMedia?.('(display-mode: standalone)').matches ? 'drape' : 'overview');
   const page = Object.hasOwn(titles,route)?route:'overview';
   const section=page==='fitting'?'library':page;
   document.querySelector('#page-name').textContent = titles[section];

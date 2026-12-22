@@ -99,6 +99,40 @@ const fittingRender = (() => {
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.drawArrays(mode, 0, data.length / stride);
     }
+    let ponyCache;
+    function drawPonytail(points){
+      if(!points?.[12305])return;
+      if(ponyCache?.points===points){drawArray(ponyCache.data,gl.TRIANGLES,0);return}
+      // Follow the head through pose and camera changes. The tie and tapered
+      // tail sit behind the crown, with no hair over the front of the garment.
+      const left=points[5708],right=points[12305],origin=left.map((x,i)=>(x+right[i])/2);
+      const side=right.map((x,i)=>(x-left[i])/1.406);
+      const up=points[881].map((x,i)=>(x-origin[i])/1.13);
+      const front=points[291].map((x,i)=>(x-origin[i]+.14*up[i])/1.11);
+      const rings=[[.61,-.48,.31],[.71,-.68,.21],[.74,-.76,.155],[.76,-.86,.16],
+        [.77,-.96,.22],[.69,-1.10,.28],[.52,-1.22,.30],[.25,-1.31,.295],
+        [-.07,-1.36,.28],[-.42,-1.38,.255],[-.78,-1.36,.22],[-1.05,-1.32,.17],
+        [-1.32,-1.30,.095],[-1.48,-1.34,.018]];
+      const data=[],segments=36;
+      let prev;
+      for(let j=0;j<rings.length;j++){
+        const [y,z,r]=rings[j],before=rings[Math.max(j-1,0)],after=rings[Math.min(j+1,rings.length-1)];
+        const dy=after[0]-before[0],dz=after[1]-before[1],length=Math.hypot(dy,dz);
+        const ring=Array.from({length:segments},(_,k)=>{
+          const a=k*2*Math.PI/segments,dx=r*Math.cos(a),h=r*Math.sin(a);
+          return origin.map((o,i)=>o+side[i]*dx+up[i]*(y-dz*h/length)+front[i]*(z+dy*h/length));
+        });
+        if(prev)for(let k=0;k<segments;k++){
+          const next=(k+1)%segments;
+          const shade=.93+.22*Math.sin(k*2.4)+.18*Math.cos(k*.35)+.15*Math.sin(j*.6);
+          const pigment=j===3?[.39,.19,.16,1]:[.17*shade,.11*shade,.081*shade,1];
+          for(const v of [prev[k],ring[k],ring[next],prev[k],ring[next],prev[next]])data.push(...v,0,0,0,...pigment);
+        }
+        prev=ring;
+      }
+      ponyCache={points,data:new Float32Array(data)};
+      drawArray(ponyCache.data,gl.TRIANGLES,0);
+    }
     let hairCache;
     function drawWaves(points){
       if(!points?.[12305])return;
@@ -270,7 +304,8 @@ const fittingRender = (() => {
 
       drawSkin(skinPoints, skinTopology, skinColor);
       drawEyes(skinPoints);
-      if(hair==='waves')drawWaves(skinPoints);
+      if(hair==='ponytail')drawPonytail(skinPoints);
+      else if(hair==='waves')drawWaves(skinPoints);
       drawArray(triangles(opaque,'cloth',true), gl.TRIANGLES, 1);
 
       const lines=[], circles=[], wideLines=[];

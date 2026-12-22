@@ -3,9 +3,26 @@ const atelier=(()=>{
  const key='jessica.portraits.v1';
  let saved={};
  try{saved=JSON.parse(localStorage.getItem(key))||{}}catch{}
- function appearance(body){return body.portrait||saved[body.id]}
+ const signature={tone:'#c98c71',shape:'oval',jaw:-32,nose:-16,mouth:21,age:5,hair:'ponytail'};
+ function appearance(body){
+   return body.portrait||saved[body.id]||(/^jessica\b/i.test(body.name||'')?signature:undefined);
+ }
+ const targets=Object.fromEntries(Object.entries(portraitTargets).map(([k,v])=>{
+   const bytes=Uint8Array.from(atob(v),c=>c.charCodeAt(0));
+   return [k,new Int16Array(bytes.buffer)];
+ }));
  function sculpt(vertices,body,scale){
-   shapeHead(vertices,profile,appearance(body)||{shape:'oval'},scale);
+   const face=appearance(body)||{shape:'oval'};
+   function apply(name,amount){
+     const data=targets[name];
+     if(!data||!amount)return;
+     for(let i=0;i<data.length;i+=4){
+       const v=vertices[data[i]],factor=scale*amount*.001;
+       v[0]+=factor*data[i+1];v[1]-=factor*data[i+2];v[2]+=factor*data[i+3];
+     }
+   }
+   apply('head-'+face.shape,.78);
+   apply('head-age-incr',face.age/100);
    // Work from the common mesh's bind coordinates, before rigging the head.
    for(let i=0;i<vertices.length;i++){
      const x=Math.abs(profile[3*i]),y=profile[3*i+1],z=profile[3*i+2];
@@ -15,8 +32,14 @@ const atelier=(()=>{
      const mouth=region(.18,6.185,.085,.075);
      const v=vertices[i];
      v[1]+=scale*(eye*((y-6.79)*.32-(x-.3)*.14)-.016*mouth);
+     if(/^jessica\b/i.test(body.name||'')||face.hair==='ponytail'){
+       v[2]+=scale*(.034*region(.37,6.54,.175,.17)+.028*region(.06,6.18,.2,.055));
+       v[1]-=scale*(.018*region(.37,6.98,.165,.09)+.006*mouth);
+       v[0]*=1-.055*region(.46,6.25,.19,.24);
+     }
    }
-
+   for(const [id,target] of [['jaw','chin-width'],['nose','nose-scale-horiz'],['mouth','mouth-scale-horiz']])
+     apply(target+(face[id]>0?'-incr':'-decr'),Math.abs(face[id])/100);
  }
  // Tint in bind space so details stay attached through rotation and poses.
  const profile=humanMeshData.profiles[0],tints=[];
@@ -53,7 +76,7 @@ const atelier=(()=>{
    const items=activeChoices(allPatterns(),'patterns',selection.pattern).filter(canTryOn);
    const pattern=items.find(p=>p.id===selection.pattern)||items[0]||patterns[0];
    const initial=selection.fabric||allFabrics().find(f=>!isArchived('fabrics',f.name)&&f.name==='Cotton poplin')?.name||allFabrics().find(f=>!isArchived('fabrics',f.name))?.name||'Cotton poplin';
-   const id=selection.model||garmentReference(pattern).id;
+   const id=selection.model||pattern.fit?.modelId||pattern.design?.fitModelId||activeChoices(allModels(),'models').find(b=>/^jessica\b/i.test(b.name))?.id||garmentReference(pattern).id;
    view.innerHTML=`<div class="lab-heading"><div><div class="eyebrow">Fitting room &nbsp; / &nbsp; 01</div><h1>Drape studio</h1></div>
    <button id="fit-next" class="secondary">Fit & revise ↗</button></div>
    <div class="lab"><section class="stage">
@@ -66,11 +89,12 @@ const atelier=(()=>{
    <section class="bench"><div class="eyebrow">The look</div>
    <label>Pattern<select id="garment">${items.map(p=>option(p.id,p.name,pattern.id)).join('')}</select></label>
    <div class="pair"><label>Size<select id="sizing">${garmentFit.sizes.map(s=>option(s,s,selection.size||garmentFit.baseSize)).join('')}</select></label><label>Grain<select id="grain"><option value="0">Straight</option><option value="45">Bias · 45°</option><option value="90">Crossgrain</option></select></label></div><div class="pair"><label>Model<select id="person">${modelOptions(id)}</select></label><label>Pose<select id="stance">${Object.entries(fabricFit.poses).map(([k,v])=>option(k,v.name)).join('')}</select></label></div>
-   <details id="portrait"><summary>Face, hair & skin · MakeHuman</summary>
-   <label>Hair<select id="hair"><option value="close">Close crop</option><option value="waves">Long waves · espresso & honey</option></select></label>
+   <small id="basis" hidden>Jessica uses studio sample measurements. Edit them in Model Library for fit.</small><details id="portrait"><summary>Face, hair & skin · MakeHuman</summary>
+   <label>Hair<select id="hair"><option value="close">Close crop</option><option value="ponytail">Ponytail</option><option value="waves">Long waves · espresso & honey</option></select></label>
    <div class="pair"><label>Face shape<select id="shape">${['oval','round','square','diamond','natural'].map(v=>option(v,v)).join('')}</select></label><label>Skin tone<input type="color" id="tone"></label></div>
    ${[['age','Maturity'],['jaw','Chin width'],['mouth','Mouth width'],['nose','Nose width']].map(([k,l])=>`<label>${l}<input type="range" id="${k}" min="${k==='age'?0:-100}" max="100"></label>`).join('')}
    <button id="save-look">Save appearance</button>
+   <button class="secondary" id="signature-look" type="button">Try Jessica’s look</button>
    <label>Load appearance from this device<input type="file" accept=".json" id="import-look"></label></details>
    <div class="bench-title eyebrow">Material study</div>
    <div class="pair fabric-pair"><label>Fabric<select id="cloth">${fabricOptions(initial)}</select></label><label>Color<input type="color" id="dye" value="${color(pattern.color)}"></label></div>
@@ -95,6 +119,7 @@ const atelier=(()=>{
    function loadFace(){
      const b=person(),f=appearance(b)||{};
      $('hair').value=f.hair||'close';
+     $('basis').hidden=b.id!=='jessica-studio'||b.sample!==true;
      $('tone').value=f.tone||b.skin||'#c98e70';$('shape').value=f.shape||'oval';
      for(const k of faceKeys)$(k).value=f[k]||0;
    }
@@ -215,13 +240,17 @@ const atelier=(()=>{
      const el=e.target;el.value=fabricFit.clamp(+el.value,+el.min,+el.max);material[k]=+el.value/(k==='gsm'?1:100);values();draw()
    };
    for(const k of ['stance','sizing','grain','yaw','dye','zoom','tone','hair','shape',...faceKeys])$(k).oninput=schedule;
+   $('signature-look').onclick=()=>{
+     for(const k of ['hair','tone','shape',...faceKeys])$(k).value=signature[k];
+     draw();notify('Previewing Jessica’s look. Save appearance to keep it.');
+   };
    $('import-look').onchange=async e=>{
      const file=e.target.files[0];if(!file)return;
      try{
        if(file.size>4096)throw Error();
        const v=JSON.parse(await file.text());
        if(!alive)return;
-       if(!/^#[0-9a-f]{6}$/i.test(v.tone)||!['waves','close'].includes(v.hair)||!['oval','round','diamond','square','natural'].includes(v.shape)||!faceKeys.every(k=>Number.isFinite(v[k])&&Math.abs(v[k])<=100))throw Error();
+       if(!/^#[0-9a-f]{6}$/i.test(v.tone)||!['ponytail','waves','close'].includes(v.hair)||!['oval','round','diamond','square','natural'].includes(v.shape)||!faceKeys.every(k=>Number.isFinite(v[k])&&Math.abs(v[k])<=100))throw Error();
        for(const k of ['hair','tone','shape',...faceKeys])$(k).value=v[k];
        draw();notify('Preview loaded. Save appearance to keep this look.');
      }catch{notify('Choose a valid appearance file.')}
