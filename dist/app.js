@@ -1357,6 +1357,7 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     return paths;
   }
   let shellContact;
+  const shellAngles=analysis?.capture?new Map():null;
   let seatContact;
   let legContact;
   let skinPoints=null;
@@ -1994,12 +1995,15 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
         const y=rings[j][0];
         const t=fabricFit.clamp((y-rings[0][0])/Math.max(.035,limit),0,1);
         const barrier=t*t*(3-2*t);
-        const size=gradeClearance(y,'leg');
+        const size=Math.max(0,gradeClearance(y,'leg'));
         for (let i=0;i<segments;i++) geometry[j][i]=legContact(geometry[j][i],y,thetaAt(i),side,barrier,size);
       }
     }
     const projected=geometry.map((row,j)=>row.map((point,i)=>trouserJoin && j===0 && outsideLeg(i)
       ?trouserJoin.projected.at(-1)[i]:project(point)));
+    if(shellAngles && part==='shell'){
+      for(const row of projected)row.forEach((p,i)=>shellAngles.set(p,thetaAt(i)));
+    }
     function sampleRing(theta,index) {
       const position=((theta/(2*Math.PI)*segments)%segments+segments)%segments;
       const column=Math.floor(position);
@@ -2320,7 +2324,12 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
       const movingArm=arms[x<0?0:1](rest);
       return main.map((value,index)=>fabricFit.mix(value,movingArm[index],arm));
     });
-    posedSkin=bodyPoints;
+    // Geometry is in pattern space until project() adds garmentOffset.
+    // Move the selected wearer's posed collision surface into that same space.
+    posedSkin=independentFit && wearerPose
+      ? wearerPose.vertices.map(([x,y,z])=>[x-garmentOffset[0],y-garmentOffset[1],z-garmentOffset[2]])
+      : bodyPoints;
+    const collisionRest=independentFit && wearerPose?wearerAvatar.vertices:avatar.vertices;
     if (!independentFit) {
       skinPoints=bodyPoints.map(rotateView);
       skinTopology=humanPreview.topology;
@@ -2328,22 +2337,11 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     if (typeof clothContact!=='undefined' && humanPreview.topology) {
       // A seated thigh and pelvis can share a posed height. Use only the
       // nearby avatar area for the trouser seat's collision envelope.
-      const contact=clothContact.fromAvatar(bodyPoints,avatar.vertices,humanPreview.topology,model==='trousers'?.305:Infinity);
-      if (model==='trousers' && pose.sit>.005) seatContact=clothContact.beneathSeat(bodyPoints,avatar.vertices,humanPreview.topology);
+      shellContact=clothContact.fromAvatar(posedSkin,collisionRest,humanPreview.topology,model==='trousers'?.305:Infinity);
+      if (model==='trousers' && pose.sit>.005) seatContact=clothContact.beneathSeat(posedSkin,collisionRest,humanPreview.topology);
       if (trouserLegs && Object.values(trouserLegs).some(leg=>leg.at(-1)[0]<.71)) {
-        legContact=clothContact.legSections(bodyPoints,avatar.vertices,humanPreview.topology,legMove);
+        legContact=clothContact.legSections(posedSkin,collisionRest,humanPreview.topology,legMove);
       }
-      if (sizeGrade && Object.values(sizeGrade).some(value=>value<0)) {
-        shellContact=(point,theta)=>{
-          const y=proportions.baseAt((1.128-point[1])/centimeter);
-          const setback=-gradeClearance(y,'torso');
-          if (!setback) return contact(point,theta);
-          const dx=setback*Math.cos(theta),dz=setback*.70*Math.sin(theta);
-          const sample=[point[0]+dx,point[1],point[2]+dz];
-          const guarded=contact(sample,theta);
-          return guarded===sample?point:[guarded[0]-dx,guarded[1],guarded[2]-dz];
-        };
-      } else shellContact=contact;
     }
   } else if (fullBody && !independentFit) {
     if (body.mesh) drawImportedTorso(body.mesh,torsoMove,projectView,visibleTorso);
@@ -4530,7 +4528,18 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     }
   }
   if (componentKeys.size) addFitComponents();
-  analysis?.capture?.({faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
+  // Retain each shell vertex's pattern azimuth through rotation and dragging.
+  // Solve in the same frame as the rest drape, independent of the camera.
+  function guardShell(x,y,z,theta) {
+    const vertical=y*Math.cos(tilt)+z*Math.sin(tilt);
+    const depth=z*Math.cos(tilt)-y*Math.sin(tilt);
+    const offset=garmentOffset||[0,0,0];
+    const point=[x*spin+depth*sine-offset[0],vertical-offset[1],depth*spin-x*sine-offset[2]];
+    const safe=shellContact(point,theta);
+    if(safe===point)return null;
+    return rotateView([safe[0]+offset[0],safe[1]+offset[1],safe[2]+offset[2]]);
+  }
+  analysis?.capture?.({shellAngles,guardShell:shellContact?guardShell:null,faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
   const depthRendered=(skinPoints||garmentLayers.length||componentKeys.size) && typeof fittingRender!=='undefined' && fittingRender.paint(context,{
     faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings
   });

@@ -38,3 +38,32 @@ test('crossgrain swaps warp and weft response, and bias gives more than straight
  const spring=grain=>sample({grain,cross:.12,length:.01}).links.find(e=>!e.kind&&e.a.Y===e.b.Y).k;
  assert.ok(spring(90)>spring(0)&&spring(45)<spring(0));
 });
+test('body contact stays outside the wearer during a pull and opposing gusts',()=>{
+  const {fromAvatar}=vm.runInNewContext(fs.readFileSync(__dirname+'/../dist/cloth-contact.js','utf8')+';clothContact');
+  const body=[-.2,.6].flatMap(y=>[[-.22,y,-.13],[.22,y,-.13],[.22,y,.13],[-.22,y,.13]]);
+  const rest=body.map(p=>[...p,0]);
+  const guard=fromAvatar(body,rest,[0,1,5,4,1,2,6,5,2,3,7,6,3,0,4,7]);
+  const shellAngles=new Map();
+  const rows=Array.from({length:9},(_,j)=>Array.from({length:12},(_,i)=>{
+    const theta=2*Math.PI*i/12;
+    const [x,y,z]=guard([.11*Math.cos(theta),.05*j,.09*Math.sin(theta)],theta);
+    const p=[100*x/(1-z/3.7),100*y/(1-z/3.7),z];
+    shellAngles.set(p,theta);
+    return p;
+  }));
+  const faces=rows.slice(1).flatMap((row,j)=>row.map((p,i)=>{
+    const k=(i+1)%row.length;
+    return {points:[p,row[k],rows[j][k],rows[j][i]],paint:'#999999'};
+  }));
+  const sim=build({cx:0,cy:0,scale:100,faces,shellAngles,guardShell(x,y,z,t){return guard([x,y,z],t)}},
+    {type:'dress',gsm:90,cross:.3,length:.2,bend:.2});
+  const grab=sim.grip(0,20);
+  assert.ok(grab);grab.dx=.15;
+  for(let i=0;i<50;i++){
+    sim.step(i<20?grab:null,{force:.003,phase:i*.1,x:0,z:-1});
+    for(const n of sim.nodes){
+      assert.ok(Number.isFinite(n.theta));
+      assert.ok(Math.abs(n.x)>=.22||Math.abs(n.z)>=.13);
+    }
+  }
+});

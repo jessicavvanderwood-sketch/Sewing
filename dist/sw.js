@@ -1,10 +1,10 @@
 const cachePrefix = 'jessicas-sewing-';
-const cacheName = cachePrefix + 'v46';
+const cacheName = cachePrefix + 'v47';
 const cameraCacheName = cachePrefix + 'camera-v1';
 const cameraAssets = new URL('./vendor/mediapipe/', self.registration.scope).pathname;
-const files = ['./portraits.js?v=46','./drape.js?v=46','./studio.js?v=46','./atelier.css?v=46','./', './index.html', './style.css?v=46', './app.js?v=46', './cloth-contact.js?v=46', './fitting-render.js?v=46', './atelier.jpg',
+const files = ['./portraits.js?v=47','./drape.js?v=47','./studio.js?v=47','./atelier.css?v=47','./', './index.html', './style.css?v=47', './app.js?v=47', './cloth-contact.js?v=47', './fitting-render.js?v=47', './atelier.jpg',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './fabric.js?v=46', './handles.js?v=46', './catalog.js?v=46', './vanderwood-wordmark.webp', './units.js?v=46', './material-layout.js?v=46', './material-patterns.js?v=46', './material-estimate.js?v=46', './material-order.js?v=46', './work-dimensions.js?v=46', './work-recipe.js?v=46', './work-figures.js?v=46', './visuals.js?v=46', './fit.js?v=46', './fasteners.js?v=46', './design.js?v=46', './photo.js?v=46', './model-person.js?v=46', './model-outline.js?v=46', './camera.js?v=46', './models.js?v=46', './human-mesh.js?v=46', './human-preview.js?v=46', './brother-cp2160f.jpg',
+  './fabric.js?v=47', './handles.js?v=47', './catalog.js?v=47', './vanderwood-wordmark.webp', './units.js?v=47', './material-layout.js?v=47', './material-patterns.js?v=47', './material-estimate.js?v=47', './material-order.js?v=47', './work-dimensions.js?v=47', './work-recipe.js?v=47', './work-figures.js?v=47', './visuals.js?v=47', './fit.js?v=47', './fasteners.js?v=47', './design.js?v=47', './photo.js?v=47', './model-person.js?v=47', './model-outline.js?v=47', './camera.js?v=47', './models.js?v=47', './human-mesh.js?v=47', './human-preview.js?v=47', './brother-cp2160f.jpg',
   ...Array.from({length:12},(_,index)=>'./tools/tool-'+index+'.jpg')];
 
 self.addEventListener('install', event => {

@@ -45,6 +45,7 @@ const drape = (() => {
           side:skin?(z>=skin[0]-.012?1:z<=skin[1]+.012?-1:0):Math.sign(z)};
        top=Math.min(top,y);bottom=Math.max(bottom,y);nodes.push(n);buckets.set(key,n);
      }
+     if(scene.shellAngles?.has(p))n.theta=scene.shellAngles.get(p);
      binding.set(p,{n,x:x-n.X,y:y-n.Y,z:z-n.Z});return n;
    }
    function link(a,b,kind){
@@ -118,7 +119,20 @@ const drape = (() => {
          if(!b.pin){b.x-=x*change;b.y-=y*change;b.z-=z*change}
        }
        for(const n of nodes){
-         if(i>=3||n.pin||!n.side)continue;
+         if(n.pin)continue;
+         if(scene.guardShell && n.theta!==undefined){
+           if(i===2||i===4){
+             const q=scene.guardShell(n.x,n.y,n.z,n.theta);
+             if(q){
+               // Correct the previous position too, avoiding a rebound caused
+               // purely by the collision correction.
+               n.px+=q[0]-n.x;n.py+=q[1]-n.y;n.pz+=q[2]-n.z;
+               n.x=q[0];n.y=q[1];n.z=q[2];
+             }
+           }
+           continue;
+         }
+         if(i>=3||!n.side)continue;
          const skin=surface(n.x,n.y);
          if(!skin)continue;
          const edge=skin[n.side>0?0:1]+.005*n.side;
