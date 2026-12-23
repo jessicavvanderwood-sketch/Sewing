@@ -22,7 +22,9 @@ The standard rigged bodies wear briefs. Female forms also wear a bra. Panel subm
 
 Use Save revision to record a fit independently. Alter existing and Make new open an order review. In an order, jump to the first unchecked step, preparation, cutting or machine settings. Order previews are temporary until you explicitly make a copy.
 
-Scan with camera combines three observations per view. Use a level camera, the timer and both front and side views. If person detection cannot load, use a contrasting plain background and review the backup result carefully. The model estimates proportions from nine outline bands per view. Check height, bust, waist, hip and shoulder measurements with a tape. The camera does not capture a detailed 3D surface. For private drafts keep browser storage available and avoid clearing site data.
+Use **Models → Add custom model → Scan with camera** for an eight-view estimate. Enter only barefoot height for a new model. The scan uses three observations per angle and calibrates scale from head-to-foot pixels in each view. The app estimates chest, waist, hip and shoulder span and keeps manual entries. Review posture and asymmetry below the preview. Check estimates with a tape before cutting.
+
+The shared 3D viewer offers three lighting presets, skin texture, **Compression & softness** and **Slip & support** under **Options**. Extra negative ease simulates a tighter cut without changing the paper pattern. A spring approximation combines fabric stretch, pose, size and body softness at the chest, waist and hips. It does not measure physical pressure. The support test applies an off-center pull, displays the largest simulated shift and suggests reinforcement above a 1 cm screening threshold. The limited range of motion cannot predict a garment falling off. Choose **Add reinforcement to work order** and repeat the test. New orders include materials and illustrated fitting steps appropriate to the garment. Confirm support with a basted sample.
 
 
 - **Brand Kit** stores a name, tagline, logo, color palette and guidelines.
@@ -99,7 +101,7 @@ Select **Fit to model** to use a saved model’s chest, waist, hip and shoulder 
 
 ## Personal models and archives
 
-In **Model Library**, add a model and enter your measurements. In the model editor, open **Scan with camera**. Keep your head and feet in view and tap the preview if you need to move the guide toward yourself. Take a front capture, turn to the side, and take a side capture from the same spot. The app uses both outlines to approximate your shape and uses your entered measurements for sizing. Camera frames are processed on your device. The saved model contains your measurements and numeric outline ratios. Camera access requires permission and HTTPS. See [camera model and runtime credits](dist/vendor/mediapipe/NOTICE.txt).
+Use the installed web app, HTTPS or localhost for **360°**. Allow camera access and stand in fitted clothes against a plain background, arms slightly out, with bare feet and crown in view. Fix the camera level near waist height. Face forward and turn 45° to your right after each tone without stepping toward the camera. The timer advances automatically. Choose Off to capture manually. Repeat a view if the outline or distance changes. Quick mode retains the two-view workflow and can use a contrasting background if the detector is unavailable. Camera frames stay on the device and are discarded. The model stores numeric measurements and profile data. Lens distortion, hair, clothing and obscured arms can affect the estimate. An imported OBJ takes priority over the parametric body. See [camera model and runtime credits](dist/vendor/mediapipe/NOTICE.txt).
 
 **Archived** in the Model and Pattern Libraries reveals archived entries and their Restore buttons. In a named garment's revision picker, you can archive the selected revision or the garment's full revision history. Existing work orders can still use archived garments and saved revisions.
 
@@ -163,12 +165,12 @@ In **Fit**, open **Shoulders and sleeves** to choose a shoulder construction, se
 
 For dresses and skirts, **Seated fit** adjusts upper-hip circumference, back seat depth, front lap room, knee room and extra center-back length. View **Sitting** to use **Add sitting ease**. Confirm those changes on a seated fitting sample before cutting the final fabric.
 
-## Drape studio
+## Cloth simulation
 
-Open **Drape studio**, select **Simulate drape** on a fabric, or enter from a garment preview. Select a saved wearer, pose, size, material and grain. Drag a fold in Pull cloth mode. Rotate with the slider, arrow keys or Rotate mode. Press Space on the canvas for a repeatable sideways pull. Turn the wind off before comparing identical pulls. Start wind runs continuously until stopped or the page closes. Strength is relative, with four camera-relative directions and optional gusts.
+In Studio or a compatible 3D preview, select Pull cloth or Rotate. Options includes the pull test, grain, wind and local strain. Press Space with the canvas focused for a repeatable pull.
 
 The solver builds a position-based mesh from assembled preview faces. Shared nodes and structural, diagonal and second-neighbor constraints model directional stretch, shear and bend. The initial posed surface supplies the rest state, plus gravity, local restoration, upper attachment and approximate front/back body contact. The heat map displays local edge extension, with the 99th percentile across panels and the peak of that statistic. The percentages are visual estimates, not calibrated tensile-test measurements. The model does not solve seam failure, self-collision, or aerodynamics. Occluded layers and raised arms may clip. Changes to framing, pose or garment rebuild the simulation. Temporary material overrides affect this study only. Fit & revise carries the selected pattern, model and fabric preset into fitting.
 
-Face controls reshape the built-in CC0 MakeHuman mesh before rigging. Load a local JSON appearance (tone, hair, shape, age, jaw, nose and mouth) to preview it on the selected model. Save appearance stores the appearance locally by model ID. Imported OBJ meshes have their own topology. Use the measurement-based avatars for face customization. Keep actual measurements separate from appearance.
+Face controls apply offsets from the CC0 MPFB morph library before rigging. Save appearance stores the appearance locally by model ID. Imported OBJ meshes have their own topology. Use the measurement-based avatars for face customization. Keep actual measurements separate from appearance.
 
-Run regression tests with `node --test scripts/*.test.cjs`.
+To regenerate portraits.js, use the same MakeHuman base.obj as the body packer and the target names listed in scripts/pack-portraits.py under [MPFB targets](https://github.com/makehumancommunity/mpfb2/tree/30c159e4632ce72a6c0c6ec9650987cf432608cc/src/mpfb/data/targets). Place the named .target.gz files and base.obj together and run `python3 scripts/pack-portraits.py DIRECTORY`. Run unit checks with `node --test scripts/{drape,realism,scanner,work-dimensions}.test.cjs`. With Playwright and Chrome available, run `node scripts/navigation.test.cjs` and each `scripts/*.browser.cjs` file separately. The camera tests use rendered avatars in disposable browser profiles.

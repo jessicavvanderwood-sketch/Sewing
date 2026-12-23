@@ -178,7 +178,7 @@ const basePattern = pattern => patterns.find(base => base.id === (pattern.model 
 const canTryOn=pattern=>!pattern.external || pattern.tryOn;
 const hasSleeves = pattern => pattern.fit?.changes?.hasSleeves ?? Boolean(pattern.sleeves);
 function snapshotModelMeasurements(body) {
-  const keys=[...Object.keys(sewingModels.dimensions),'name','profile','cup','braSize','braSystem','skin','scan'];
+  const keys=[...Object.keys(sewingModels.dimensions),'name','profile','cup','braSize','braSystem','skin','scan','posture'];
   return Object.fromEntries(keys.filter(key=>Object.hasOwn(body,key)).map(key=>[key,body[key]]));
 }
 function garmentReference(pattern,fallbackId) {
@@ -1406,7 +1406,7 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
   let skinPoints=null;
   let skinTopology=null;
   let skinCovered;
-  let posedSkin=null;
+  let posedSkin=null,contactFit=null,slip=null;
   function drawLace(trim,edge,inside,key,{visible,contact=null,opacity=1,closed=true,alignment=0,normalAt,acrossAt,angleAt}={}) {
     const size=edge.length;
     if (size<2) return;
@@ -2373,8 +2373,14 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
       ? wearerPose.vertices.map(([x,y,z])=>[x-garmentOffset[0],y-garmentOffset[1],z-garmentOffset[2]])
       : bodyPoints;
     const collisionRest=independentFit && wearerPose?wearerAvatar.vertices:avatar.vertices;
+    if(analysis?.contact&&material&&wearerPose&&!wearer.mesh){
+      contactFit=compression.create({...analysis.contact,type:model,wearer,reference:body,changes,
+        material,pose,ease:design?.ease},wearerTorso,garmentOffset||[0,0,0],rotateView);
+      posedSkin=contactFit.fit(posedSkin,collisionRest);
+      if(analysis.sliding)slip=garmentSupport.setup(model,support,weave,pose,analysis.sliding,material,contactFit.zones);
+    }
     if (!independentFit) {
-      skinPoints=bodyPoints.map(rotateView);
+      skinPoints=posedSkin.map(rotateView);
       skinTopology=humanPreview.topology;
     }
     if (typeof clothContact!=='undefined' && humanPreview.topology) {
@@ -2422,7 +2428,8 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
   }
 
   if (independentFit && wearerPose) {
-    skinPoints=wearerPose.vertices.map(rotateView);
+    skinPoints=contactFit?posedSkin.map(([x,y,z])=>rotateView([x+garmentOffset[0],y+garmentOffset[1],z+garmentOffset[2]])):
+      wearerPose.vertices.map(rotateView);
     skinTopology=humanPreview.topology;
     if (wearer.mesh) {
       const range=wearer.mesh.vertices.reduce(([lo,hi],[,y])=>[Math.min(lo,y),Math.max(hi,y)],[Infinity,-Infinity]);
@@ -4278,6 +4285,7 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
       return fitted;
     }):fullBody?fabricFit.clearance(expanded(shell),torsoClearance):expanded(shell);
     if (!avatar && fullBody && coveredLegs) guarded=fabricFit.clearance(guarded,coveredLegs);
+    if(contactFit)guarded=guarded.map(contactFit.shell);
     mesh(guarded,color(pattern.color),0,model==='top'||model==='dress',true,true,
       (point,theta)=>{
         const [x,y,z]=point;
@@ -4290,6 +4298,8 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
         const extraBack=back*(changes.backRise||0)/100*Math.max(0,1-Math.abs(y+.16)/.46);
         const extraCrotch=(changes.crotch||0)/135*seatWeight*Math.sin(theta);
         const moved=[x,y-rise-extraBack,z+reach+extraCrotch];
+        if(slip)moved[1]+=slip.rise(y,theta);
+        if(wearer.posture)bodyScan.sculpt([moved],wearer,168,centimeter,1.128);
         if (model==='top' && pose.sit && y>-.10) {
           const laid=skirtMove(moved,theta);
           const edge=fabricFit.clamp((y+.10)/.41,0,1);
@@ -4580,11 +4590,19 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     const point=[x*spin+depth*sine-offset[0],vertical-offset[1],depth*spin-x*sine-offset[2]];
     const safe=shellContact(point,theta);
     if(safe===point)return null;
+    if(contactFit){
+      const dx=safe[0]-point[0],dz=safe[2]-point[2];
+      const force=Math.hypot(dx,dz);
+      const displacement=contactFit.sample(point[1],theta,force);
+      // Allow only the solved indentation, preserving the clearance margin.
+      const k=1-Math.min(1,displacement/Math.max(force,.000001));
+      safe[0]=point[0]+dx*k;safe[2]=point[2]+dz*k;
+    }
     return rotateView([safe[0]+offset[0],safe[1]+offset[1],safe[2]+offset[2]]);
   }
-  analysis?.capture?.({angle,tilt,shellAngles,guardShell:shellContact?guardShell:null,faces,skinPoints,skinTopology,skinColor:skin,bra:sewingModels.profileOf(wearer)==='female',hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
+  analysis?.capture?.({angle,tilt,contactFit,support:slip,lighting:analysis?.lighting,shellAngles,guardShell:shellContact?guardShell:null,faces,skinPoints,skinTopology,skinColor:skin,bra:sewingModels.profileOf(wearer)==='female',hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
   const depthRendered=(skinPoints||garmentLayers.length||componentKeys.size) && typeof fittingRender!=='undefined' && fittingRender.paint(context,{
-    faces,skinPoints,skinTopology,skinColor:skin,bra:sewingModels.profileOf(wearer)==='female',hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings
+    lighting:analysis?.lighting,faces,skinPoints,skinTopology,skinColor:skin,bra:sewingModels.profileOf(wearer)==='female',hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings
   });
   if (!depthRendered && skinPoints) {
     const channels=skin.slice(1).match(/../g).map(value=>parseInt(value,16));
@@ -4697,19 +4715,21 @@ function addModel(existing) {
       <dt>Shoulder to waist</dt><dd>At the back, measure from where the neck meets the shoulder down to your natural waist.</dd></dl>
     </div>`,false)}
     ${regions.map(section=>group(section)).join('')}
-    <details class="design-options" data-model-camera><summary>Scan with camera · front & side</summary>
-      <p>Use close-fitting clothes, even lighting and a contrasting background. Keep the camera level near waist height. Stand straight with your arms slightly out. For the side view turn 90° without shifting closer.</p>
-      <p>Enter your measured height and check the four main measurements. This estimates proportions, including width versus depth. It cannot measure your circumference from a photo.</p>
-      <label class="field">Self-timer<select data-countdown><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="0">Off</option></select></label>
-      <strong data-scan-summary></strong>
-      <p class="tight">Stand with your head and feet in view and your arms relaxed. Capture one front view and one side view from the same camera position. If someone else is in view, tap yourself in the preview to move the guide.</p>
-      <p class="tight">Your measurements set the size. The camera refines the shape using the outline. The app processes frames on this device and saves only the outline measurements.</p>
+    <details class="design-options" data-model-camera><summary>Scan with camera · 360° or quick</summary>
+      <div class="fields tight">
+        <label class="field">Scan mode<select data-scan-mode><option value="360">360° · height only</option><option value="quick">Quick · front &amp; side</option></select></label>
+        <label class="field">Self-timer<select data-countdown><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="0">Off</option></select></label>
+      </div>
+      <p data-scan-help></p>
+      <p class="tight">Set a fixed, level camera near waist height. Wear fitted clothing, keep arms slightly out and leave space above your head and below your bare feet. Tap yourself to center the guide.</p>
+      <strong data-scan-summary></strong><progress data-camera-progress max="8" value="0" aria-label="Views captured"></progress>
       <div class="model-camera-frame" data-camera-frame hidden>
         <video class="model-camera" muted autoplay playsinline aria-label="Live camera preview"></video>
         <div class="model-camera-guide" data-camera-guide hidden aria-hidden="true"></div>
       </div>
       <p class="tight" role="status">${existing?.scan?'This model has a saved outline.':''}</p>
-      <div class="actions tight"><button type="button" data-camera-start>Turn camera on</button><button type="button" class="secondary" data-camera-front>Capture front</button><button type="button" class="secondary" data-camera-side>Capture side</button><button type="button" class="secondary" data-camera-stop>Turn off</button><button type="button" class="secondary" data-camera-clear>Clear outline</button></div>
+      <div class="actions tight"><button type="button" data-camera-start>Turn camera on</button><button type="button" data-camera-turn>Start guided turn</button><button type="button" class="secondary" data-camera-undo>Retake last</button><button type="button" class="secondary" data-camera-front>Capture front</button><button type="button" class="secondary" data-camera-side>Capture side</button><button type="button" class="secondary" data-camera-stop>Turn off</button><button type="button" class="secondary" data-camera-clear>Clear outline</button></div>
+      <p class="muted">Frames are processed on this device. Only numeric scan data is saved.</p>
       <label class="field tight">Form skin tone<input type="color" name="skin" value="${color(existing?.skin || '#d7b69d')}"></label>
     </details>
     <details class="design-options"><summary>Import a 3D torso instead</summary><label class="field tight">Optional 3D torso file (.obj)<input type="file" name="mesh" accept=".obj"></label>
@@ -4729,7 +4749,26 @@ function addModel(existing) {
   form.querySelector('.fields').append(heightField);
   if(hint?.classList.contains('measurement-tip'))heightField.after(hint);
   const modelCanvas=form.querySelector('.model-views');
-  cameraPanel.after(modelCanvas);
+  const scanReport=document.createElement('div');
+  scanReport.className='scan-report';scanReport.hidden=true;
+  const posturePanel=document.createElement('details');
+  posturePanel.className='design-options posture';
+  posturePanel.innerHTML='<summary>Posture &amp; asymmetry</summary><p>Adjust in the direction shown. Negative values move the opposite way. Hip tilt is manual.</p>'+
+    bodyScan.postures.map(([key,label,max])=>`<label class="field">${label} <output></output><input type="range" min="-${max}" max="${max}" step="0.5" data-posture="${key}"></label>`).join('')+
+    '<div class="actions"><button type="button" data-neutral class="secondary">Neutral stance</button><button type="button" data-estimated class="secondary">Use scan posture</button></div>';
+  cameraPanel.after(scanReport,modelCanvas,posturePanel);
+  const controls=[...posturePanel.querySelectorAll('input')];
+  const readPosture=()=>Object.fromEntries(controls.map(el=>[el.dataset.posture,+el.value]));
+  const updateLabels=()=>controls.forEach(el=>el.previousElementSibling.textContent=studioUnits.text(el.value+' cm'));
+  function writePosture(p){
+    for(const el of controls)el.value=p?.[el.dataset.posture]||0;
+    updateLabels();
+  }
+  writePosture(existing?.posture);
+  posturePanel.oninput=updateLabels;
+  posturePanel.querySelector('[data-neutral]').onclick=()=>{writePosture({});preview();};
+  const useEstimate=posturePanel.querySelector('[data-estimated]');
+  useEstimate.onclick=()=>{writePosture(bodyScan.estimate(scan,studioUnits.lengthValue(form.elements.height)).posture);preview();};
   form.addEventListener('invalid',e=>{for(let n=e.target;n&&n!==form;n=n.parentElement)if(n.matches('details'))n.open=true},true);
   let scan = existing?.scan || null;
   let previewAngle=-.38;
@@ -4772,29 +4811,75 @@ function addModel(existing) {
   }
   function preview() {
     const data = new FormData(form);
-    const shape={id:existing?.id,name:existing?.name,...readDimensions(),profile:data.get('profile'),cup:data.get('cup'),braSize:data.get('braSize'),mesh:data.has('removeMesh')?null:existing?.mesh,scan,skin:color(data.get('skin'))};
+    const shape={id:existing?.id,name:existing?.name,...readDimensions(),profile:data.get('profile'),cup:data.get('cup'),braSize:data.get('braSize'),mesh:data.has('removeMesh')?null:existing?.mesh,scan,posture:readPosture(),skin:color(data.get('skin'))};
     const depth=sewingModels.bustGeometry(shape,sewingModels.proportions(shape));
     const note=form.querySelector('[data-bust-depth-note]');
     note.hidden=!depth.limited;
     if (depth.limited) note.textContent='The entered depth is too large for the preview. Check the measurement and the selected unit.';
     drawModel(canvas,null,previewAngle,{},shape,true);
   }
-  const cleanCamera = modelCamera.setup(form.querySelector('[data-model-camera]'),scan,next=>{
+  const auto=new Set(existing?.scan?.estimatedKeys||[]);
+  let automaticPose=false;
+  function applyScan(next,changed=false){
+    const height=studioUnits.lengthValue(form.elements.height);
+    const valid=next?.mode==='360'&&height>=110&&height<=225;
+    scanReport.hidden=useEstimate.disabled=!valid;
+    if(valid){
+      const {measurements,posture}=bodyScan.estimate(next,height);
+      const notes=[];
+      for(const [key,value] of Object.entries(measurements)){
+        const [label,min,max]=sewingModels.dimensions[key];
+        const acceptable=value>=min&&value<=max;
+        const fill=acceptable&&!editedBase.has(key)&&(!existing||auto.has(key)||!existing[key]);
+        if(fill){studioUnits.writeLength(dimensionFields[key],value);auto.add(key);}
+        if(!acceptable&&!editedBase.has(key)&&(!existing||auto.has(key)||!existing[key])){
+          studioUnits.writeLength(dimensionFields[key],null);
+          auto.add(key);
+        }
+        notes.push(label+' '+value+' cm'+(!acceptable?' · check with tape':fill?'':' · kept your entry'));
+      }
+      if(automaticPose||changed){
+        writePosture({...posture,pelvis:readPosture().pelvis});
+        automaticPose=true;
+      }
+      if(changed){
+        posturePanel.open=true;
+        if(!form.elements.namedItem('name').value.trim())form.elements.namedItem('name').value='Scan '+(state.models.length+1);
+      }
+      scanReport.textContent=studioUnits.text('Estimates from '+height+' cm height\n'+notes.join('\n')+
+        (next.review?'\nCheck the chest and hips. Arms or scale changes may affect the outline.':'')+
+        '\nVerify with a tape before cutting fabric.');
+    }else if(!next&&changed){
+      for(const key of auto)studioUnits.writeLength(dimensionFields[key],existing?.[key]??starting[key]);
+      auto.clear();
+      if(automaticPose)writePosture(existing?.posture);
+      automaticPose=false;
+    }
     scan=next;
-    preview();
-  });
+    measurementHints();preview();
+  }
+  form.elements.height.addEventListener('input',()=>{if(scan?.mode==='360')applyScan(scan)});
+  posturePanel.addEventListener('input',()=>automaticPose=false);
+  posturePanel.querySelector('[data-neutral]').addEventListener('click',()=>automaticPose=false);
+  useEstimate.addEventListener('click',()=>automaticPose=true);
+  let initializingCamera=true;
+  const cleanCamera=modelCamera.setup(cameraPanel,scan,next=>applyScan(next,!initializingCamera&&next!==scan));
+  initializingCamera=false;
   modalCleanup=()=>{
     cancelAnimationFrame(previewFrame);
     cleanCamera?.();
   };
   form.addEventListener('input',event=>{
-    if (baseKeys.includes(event.target.name)) editedBase.add(event.target.name);
+    if (baseKeys.includes(event.target.name)){
+      editedBase.add(event.target.name);auto.delete(event.target.name);
+      if(scan?.mode==='360')applyScan(scan);
+    }
     const male=form.elements.namedItem('profile').value==='male';
     form.querySelector('#cup-field').hidden=male;
     form.querySelector('[data-bra-size]').hidden=male;
     if (event.target.name==='profile' && !existing) {
       const preset=sewingModels.starter[event.target.value];
-      for (const key of baseKeys) if (!editedBase.has(key)) studioUnits.writeLength(dimensionFields[key],preset[key]);
+      for (const key of baseKeys) if (!editedBase.has(key)&&!auto.has(key)) studioUnits.writeLength(dimensionFields[key],preset[key]);
     }
     if (event.target.matches('[data-length-input], [name=profile]')) measurementHints();
     modelError.textContent='';
@@ -4808,9 +4893,12 @@ function addModel(existing) {
     const name = data.get('name').trim();
     const error = modelError;
     if (!name) { error.textContent = 'Enter a model name.'; return; }
+    if(scan?.mode==='360'&&!studioUnits.lengthValue(form.elements.height)){
+      error.textContent='Height is needed for this scan.';form.elements.height.focus();return;
+    }
     if(cameraPanel.dataset.pending==='true'){
       cameraPanel.open=true;
-      cameraPanel.querySelector('[role=status]').textContent='Finish both captures or clear the incomplete outline before saving.';
+      cameraPanel.querySelector('[role=status]').textContent='Finish the scan or clear the partial views before saving.';
       cameraPanel.scrollIntoView({block:'nearest'});return;
     }
     const file = data.get('mesh');
@@ -4826,7 +4914,8 @@ function addModel(existing) {
     const issue=sewingModels.measurementIssue({...measurements,profile:data.get('profile')});
     if (issue) {error.textContent=issue;return;}
     const item = {id:existing?.id || 'form-'+createId(),name,...measurements,profile:data.get('profile'),cup:data.get('profile')==='female'?data.get('cup'):'',braSize:data.get('profile')==='female'?data.get('braSize').trim():'',
-      braSystem:data.get('profile')==='female'?data.get('braSystem'):'',mesh,scan,skin:color(data.get('skin'))};
+      braSystem:data.get('profile')==='female'?data.get('braSystem'):'',mesh,scan,posture:readPosture(),skin:color(data.get('skin'))};
+    if(scan?.mode==='360')item.scan={...scan,estimatedKeys:[...auto]};
     if (existing) state.models = state.models.map(model=>model.id===item.id?item:model);
     else state.models.push(item);
     save(existing?'Model updated':'Model added');
@@ -6253,11 +6342,12 @@ function fitting() {
     if (!make && !revisionOnly && !Object.keys(compare).length) {notify('Choose a target revision with different fit settings or change the current fit.');return;}
     const fabric=savedTarget?.fit.fabric || {name:pickedFabric(),...material()};
     const supportTools=compare.straplessSupport?studioDesign.straplessTools(straplessFitDesign(pattern,targetChanges)):[];
-    const kit=make?constructionGuide(targetPattern,targetChanges,targetBody,fabric):{
+    const baseKit=make?constructionGuide(targetPattern,targetChanges,targetBody,fabric):{
       ...guide(pattern,compare,targetBody),
       tools:['Measuring tape, pins or clips, tailor’s chalk, seam ripper, matching thread, sewing machine, iron and press cloth',...supportTools].join(', '),
       fabric:'Existing garment and compatible fabric if an extension is needed.'
     };
+    const kit=garmentSupport.add(baseKit,basePattern(targetPattern).id,targetChanges.support||targetPattern.design?.support,scratch.camera.reinforce);
     const route=make?'New garment':`Revision ${pattern.revision || 'base'} to ${savedTarget?'revision '+savedTarget.revision:'a new revision'}`;
     const summary=fitSummary(compare);
     const {tools,steps,visuals}=kit;
@@ -7916,7 +8006,7 @@ function designStudio() {
   function updateGuide() {
     if (!guide.open) return;
     const design={...designDraft,layers:studioDesign.layers(designDraft),seams:studioDesign.configuredSeams(designDraft),fitAdjustments:activeDesignFit()};
-    const item = applyDesignFit(studioDesign.make(design,designDraft.name,body()),body());
+    const item = garmentSupport.add(applyDesignFit(studioDesign.make(design,designDraft.name,body()),body()),design.model,design.support,scratch.camera.reinforce);
     const figureValues={kind:'Construction',size:form.elements.namedItem('productionSize').value,plan:{strapWidth:design.strapWidth}};
     const measurements=dimensionedMeasurements(figureValues,designMeasurementSheet(item),body());
     const estimate=orderMaterialEstimate(figureValues,item,body());
@@ -8548,6 +8638,7 @@ function designStudio() {
       fitReference:snapshotModelMeasurements(body())};
     item.measurements=designMeasurementSheet(item);
     item.look=workspace.snapshot();
+    Object.assign(item,garmentSupport.add(item,design.model,design.support,item.look.reinforce));
     const previous=getPattern(scratch.saved);
     if(previous&&JSON.stringify({...previous,id:item.id})===JSON.stringify(item))item.id=previous.id;
     else {state.custom.push(item);scratch.saved=item.id;workspace.schedule()}

@@ -177,3 +177,16 @@ body:is([data-page=design],[data-page=fitting]) main{padding:16px clamp(14px,2vw
  .page-title:has(.unit-choice) h1{font-size:28px}
  .unit-choice select{padding:4px}
 }
+
+/* Guided turn and review */
+[data-model-camera] [hidden]{display:none!important}
+[data-camera-progress]{width:100%;height:7px;accent-color:var(--sage);display:block;margin:7px 0 12px}
+[data-model-camera] [role=status]{font-weight:600;min-height:1.6em;color:#742945}
+.scan-report{white-space:pre-line;background:#edf1ea;border-left:3px solid #5d7866;border-radius:5px;padding:12px 15px;line-height:1.6;font-size:14px}
+.scan-report::first-line{font-weight:700}
+.posture output{color:#752c40;font-variant-numeric:tabular-nums}
+#model-form .posture .field{display:grid;grid-template-columns:1fr auto;gap:3px}
+.posture input{grid-column:1/-1;accent-color:#752c40}
+.pressure-options{border-block:1px solid var(--line);margin:10px 0;padding:5px 0}
+.pressure-options output{float:right;font-variant-numeric:tabular-nums}
+.pressure-report{font-size:13px;color:var(--red);font-weight:600;line-height:1.65}

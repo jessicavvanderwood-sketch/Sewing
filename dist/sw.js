@@ -1,10 +1,10 @@
 const cachePrefix = 'jessicas-sewing-';
-const cacheName = cachePrefix + 'v48';
+const cacheName = cachePrefix + 'v49';
 const cameraCacheName = cachePrefix + 'camera-v1';
 const cameraAssets = new URL('./vendor/mediapipe/', self.registration.scope).pathname;
-const files = ['./workspace.js?v=48','./workspace.css?v=48','./portraits.js?v=48','./drape.js?v=48','./studio.js?v=48','./atelier.css?v=48','./', './index.html', './style.css?v=48', './app.js?v=48', './cloth-contact.js?v=48', './fitting-render.js?v=48', './atelier.jpg',
+const files = ['./workspace.js?v=49','./workspace.css?v=49','./portraits.js?v=49','./drape.js?v=49','./studio.js?v=49','./atelier.css?v=49','./', './index.html', './style.css?v=49', './app.js?v=49', './cloth-contact.js?v=49', './fitting-render.js?v=49', './atelier.jpg',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './fabric.js?v=48', './handles.js?v=48', './catalog.js?v=48', './vanderwood-wordmark.webp', './units.js?v=48', './material-layout.js?v=48', './material-patterns.js?v=48', './material-estimate.js?v=48', './material-order.js?v=48', './work-dimensions.js?v=48', './work-recipe.js?v=48', './work-figures.js?v=48', './visuals.js?v=48', './fit.js?v=48', './fasteners.js?v=48', './design.js?v=48', './photo.js?v=48', './model-person.js?v=48', './model-outline.js?v=48', './camera.js?v=48', './models.js?v=48', './human-mesh.js?v=48', './human-preview.js?v=48', './brother-cp2160f.jpg',
+  './fabric.js?v=49', './handles.js?v=49', './catalog.js?v=49', './vanderwood-wordmark.webp', './units.js?v=49', './material-layout.js?v=49', './material-patterns.js?v=49', './material-estimate.js?v=49', './material-order.js?v=49', './work-dimensions.js?v=49', './work-recipe.js?v=49', './work-figures.js?v=49', './visuals.js?v=49', './fit.js?v=49', './fasteners.js?v=49', './design.js?v=49', './photo.js?v=49', './model-person.js?v=49', './model-outline.js?v=49', './support.js?v=49', './compression.js?v=49', './body-scan.js?v=49', './camera.js?v=49', './models.js?v=49', './human-mesh.js?v=49', './human-preview.js?v=49', './brother-cp2160f.jpg',
   ...Array.from({length:12},(_,index)=>'./tools/tool-'+index+'.jpg')];
 
 self.addEventListener('install', event => {

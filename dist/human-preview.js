@@ -494,6 +494,11 @@ const humanPreview = (() => {
     const legJoints=profile.leg.map(point=>shaped(normalized(point)).slice(0,3));
     atelier.sculpt(vertices,body,cm*unit);
     relaxKnees(vertices,legJoints);
+    if(typeof bodyScan!=='undefined'){
+      bodyScan.sculpt(vertices,body,props.height,unit,floor);
+      bodyScan.sculpt(joints,body,props.height,unit,floor);
+      bodyScan.sculpt(legJoints,body,props.height,unit,floor);
+    }
     return {vertices,joints,legJoints};
   }
 

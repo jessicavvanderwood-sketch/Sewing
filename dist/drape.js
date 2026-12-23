@@ -33,6 +33,7 @@ const drape = (() => {
  }
  function build(scene,m){
    const {faces,cx,cy,scale}=scene,nodes=[],links=[],buckets=new Map(),binding=new Map(),seen=new Set(),surface=collider(scene);
+   const slide=scene.support&&scene.guardShell?garmentSupport.slider(scene.support):null;
    let top=Infinity,bottom=-Infinity;
    function bind(p){
      if(binding.has(p))return binding.get(p).n;
@@ -45,7 +46,10 @@ const drape = (() => {
           side:skin?(z>=skin[0]-.012?1:z<=skin[1]+.012?-1:0):Math.sign(z)};
        top=Math.min(top,y);bottom=Math.max(bottom,y);nodes.push(n);buckets.set(key,n);
      }
-     if(scene.shellAngles?.has(p))n.theta=scene.shellAngles.get(p);
+     if(scene.shellAngles?.has(p)){
+       n.theta=scene.shellAngles.get(p);
+       n.preload=scene.contactFit?.strainAt(y*Math.cos(scene.tilt)+z*Math.sin(scene.tilt))||0;
+     }
      binding.set(p,{n,x:x-n.X,y:y-n.Y,z:z-n.Z});return n;
    }
    function link(a,b,kind){
@@ -76,6 +80,11 @@ const drape = (() => {
        m.type==='dress'?.11+.89*limit((n.y+.04)*3,0,1):.15+.85*limit(drop*2,0,1);
      for(const a of n.edges)for(const b of n.edges)if(a.id<b.id&&distance(a,b)>.94*(distance(a,n)+distance(b,n)))link(a,b,2);
    }
+   const supported=nodes.filter(n=>n.theta!==undefined);
+   if(slide&&supported.length){
+     const edge=supported.reduce((y,n)=>Math.min(y,n.Y),Infinity);
+     for(const n of supported)n.pin=n.Y<=edge+.035;
+   }
    const details=[];
    for(const mark of scene.markings||[]){
      for(const p of mark.circle?[mark.circle]:(mark.points||[])){
@@ -89,10 +98,19 @@ const drape = (() => {
      }
    }
    function step(grab,wind=null){
+     slide?.step(grab,wind);
      const mass=limit(m.gsm/155,.38,4),drag=.92-.055*m.bend-.022/mass;
      for(const n of nodes){
-       n.strain=0;
-       if(n.pin)continue;
+       n.strain=n.preload||0;
+       const [sx,sy]=slide&&n.theta!==undefined?slide.at(n):[0,0];
+       if(n.pin){
+         if(slide&&n.theta!==undefined){
+           const x=n.X+sx,y=n.Y+sy,z=n.Z;
+           const q=scene.guardShell(x,y,z,n.theta);
+           [n.x,n.y,n.z]=q||[x,y,z];
+         }
+         continue;
+       }
        const {x,y,z}=n,hold=.008+.023*m.bend+.065*(1-n.freedom);
        let pressure=0;
        if(wind){
@@ -101,8 +119,8 @@ const drape = (() => {
          n.z+=pressure*(wind.z+.32*wave);
          n.y-=pressure*(.12+.19*wave);
        }
-       n.x+=drag*(x-n.px)+(n.X-x)*hold+pressure*(wind?.x||0);
-       n.y+=drag*(y-n.py)+(n.Y-y)*hold+.00048;
+       n.x+=drag*(x-n.px)+(n.X+sx-x)*hold+pressure*(wind?.x||0);
+       n.y+=drag*(y-n.py)+(n.Y+sy-y)*hold+.00048;
        n.z+=drag*(z-n.pz)+(n.Z-z)*hold;
        n.px=x;n.py=y;n.pz=z;
      }
@@ -128,6 +146,12 @@ const drape = (() => {
                // purely by the collision correction.
                n.px+=q[0]-n.x;n.py+=q[1]-n.y;n.pz+=q[2]-n.z;
                n.x=q[0];n.y=q[1];n.z=q[2];
+               if(slide){
+                 const damping=1-.32*scene.support.friction;
+                 n.px=n.x+(n.px-n.x)*damping;
+                 n.py=n.y+(n.py-n.y)*damping;
+                 n.pz=n.z+(n.pz-n.z)*damping;
+               }
              }
            }
            continue;
@@ -145,11 +169,15 @@ const drape = (() => {
          }
        }
      }
+     scene.contactFit?.update(scene);
+     if(slide)slide.reading=slide.measure(supported);
    }
    function project(heat){
      const strains=[];
      for(const {a,b,kind,rest} of links)if(!kind&&rest>.012){
-       const strain=Math.max(0,distance(a,b)/rest-1);
+       const transverse=1-((a.Y-b.Y)/rest)**2;
+       const preload=((a.preload||0)+(b.preload||0))*.5*transverse;
+       const strain=Math.max(0,distance(a,b)/rest*(1+preload)-1);
        a.strain=Math.max(a.strain,strain);b.strain=Math.max(b.strain,strain);
      }
      for(const [p,{n,x,y,z}] of binding){
@@ -186,6 +214,7 @@ const drape = (() => {
    // Carry displacement and velocity through a camera change. The camera-space
    // weld can change node counts, so match rest positions instead of indices.
    function inherit(previous,from,to){
+     if(from.support?.hold===to.support?.hold&&from.angle===to.angle)slide?.inherit(previous.slide);
      const c=Math.cos(to.angle-from.angle),s=Math.sin(to.angle-from.angle);
      const a=Math.cos(from.tilt),b=Math.sin(from.tilt),u=Math.cos(to.tilt),v=Math.sin(to.tilt);
      function rotate(x,y,z){
@@ -211,7 +240,7 @@ const drape = (() => {
        Object.assign(t,{x:t.X+x,y:t.Y+y,z:t.Z+z,px:t.X+dx,py:t.Y+dy,pz:t.Z+dz});
      }
    }
-   return {nodes,links,step,project,grip,inherit,top,bottom};
+   return {nodes,links,step,project,grip,inherit,top,bottom,slide};
  }
  return {build,cm};
 })();

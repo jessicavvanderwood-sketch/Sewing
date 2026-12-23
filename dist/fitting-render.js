@@ -43,7 +43,24 @@ const fittingRender = (() => {
       }
     `);
     attach(gl.FRAGMENT_SHADER, `
+      #ifdef GL_FRAGMENT_PRECISION_HIGH
+      precision highp float;
+      #else
       precision mediump float;
+      #endif
+      uniform float lighting;
+      float fleck(vec3 p){
+        p=fract(p*vec3(.1031,.1030,.0973));
+        p+=dot(p,p.yxz+19.19);
+        return fract((p.x+p.y)*p.z);
+      }
+      float grain(vec3 p) {
+        vec3 a=floor(p),f=fract(p);
+        f=f*f*(3.0-2.0*f);
+        vec3 u=vec3(1,0,0),v=vec3(0,1,0),w=vec3(0,0,1);
+        return mix(mix(mix(fleck(a),fleck(a+u),f.x),mix(fleck(a+v),fleck(a+u+v),f.x),f.y),
+                   mix(mix(fleck(a+w),fleck(a+u+w),f.x),mix(fleck(a+v+w),fleck(a+u+v+w),f.x),f.y),f.z);
+      }
       uniform float shading;
       uniform float bra;
       varying vec3 cut;
@@ -96,22 +113,34 @@ const fittingRender = (() => {
         }
         vec3 n = normalize(direction);
         if (shading == 1.0 && !gl_FrontFacing) n = -n;
-        float key = max(0.0, dot(n, normalize(vec3(-.45, -.56, .7))));
-        float fill = max(0.0, dot(n, normalize(vec3(.8, -.15, .35))));
-        float rim = max(0.0, dot(n, normalize(vec3(.63, -.3, -.7))));
-        float light = shading == 2.0
-          ? .64 + .33 * key + .10 * fill + .11 * rim
-          : .91 + .15 * key + .04 * fill;
-        float edge=pow(1.0-abs(n.z),3.0);
-        float shine=pow(max(dot(n,normalize(vec3(-.38,-.5,1.65))),0.0),26.0);
-        vec3 soft=vec3(.15,.13,.12)*rim+vec3(.055,.047,.04)*shine;
-        vec3 skin=color.rgb*(vec3(.51,.43,.41)+.53*key+.14*fill)+soft;
-        vec3 cloth=color.rgb*(.75+.32*key+.10*fill)+.085*edge+.045*shine;
-        if(shading==3.0){
-          gl_FragColor=vec4(foundation(n,.77+.36*key+.14*fill),1.0);
+        vec3 source=lighting>1.5?vec3(.88,-.32,.36):lighting>.5?vec3(-.2,-.45,1.0):vec3(-.55,-.64,.73);
+        vec3 bounce=lighting>1.5?vec3(-.8,-.12,.3):vec3(.8,-.15,.35);
+        vec3 tint=lighting>1.5?vec3(1.05,.987,.934):lighting>.5?vec3(.973,1.0,1.04):vec3(1.0);
+        float key=max(0.0,dot(n,normalize(source)));
+        float fill=max(0.0,dot(n,normalize(bounce)));
+        float rim=max(0.0,dot(n,normalize(vec3(.63,-.3,-.7))));
+        float edge=pow(max(0.0,1.0-abs(n.z)),3.0);
+        float shine=pow(max(dot(n,normalize(source+vec3(0,0,1))),0.0),26.0);
+        if(shading==2.0){
+          // Sample bind-space coordinates so mottling and fine grain
+          // travel with the model through rotation and joint movement.
+          float warmth=grain(cut*3.8)-.5;
+          float pores=grain(cut*42.0)-.5;
+          float freckles=smoothstep(.79,.95,grain(cut*17.0));
+          vec3 albedo=color.rgb*(1.0+.044*pores-.105*freckles)+warmth*vec3(.047,.02,.014);
+          float wrap=max(0.0,(dot(n,normalize(source))+.28)/1.28);
+          vec3 soft=vec3(.135,.104,.09)*rim+vec3(.059,.052,.045)*shine;
+          vec3 skin=albedo*(vec3(.475,.425,.401)+.51*wrap+.145*fill)+soft;
+          skin+=vec3(.044,.014,.009)*edge*(1.0-key);
+          gl_FragColor=vec4(skin*tint,color.a);
           return;
         }
-        gl_FragColor=vec4(shading==2.0?skin:cloth,color.a);
+        vec3 cloth=color.rgb*(.75+.32*key+.10*fill)+.085*edge+.045*shine;
+        if(shading==3.0){
+          gl_FragColor=vec4(foundation(n,.77+.36*key+.14*fill)*tint,1.0);
+          return;
+        }
+        gl_FragColor=vec4(cloth*tint,color.a);
       }
     `);
     gl.linkProgram(program);
@@ -128,6 +157,7 @@ const fittingRender = (() => {
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset * 4);
     }
     const cutLocation=gl.getAttribLocation(program,'patternPoint');
+    const lightLocation=gl.getUniformLocation(program,'lighting');
     const braLocation=gl.getUniformLocation(program,'bra');
     const patternBuffer=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,patternBuffer);
@@ -284,7 +314,7 @@ const fittingRender = (() => {
       }
 
       const data = buffer('skin', points.length * stride);
-      // During cloth simulation the posed skin and its normals stay fixed.
+      // Reuse normals while the surface is at rest.
       if(lastSkin?.points!==points||lastSkin.skin!==skin){
         const color = rgba(skin);
         for (let i = 0; i < points.length; i++) writeVertex(data, i*stride, points[i], noNormal, atelier.tint(i,color));
@@ -300,12 +330,12 @@ const fittingRender = (() => {
         }
         lastSkin={points,skin};
       }
+      gl.enableVertexAttribArray(cutLocation);
       gl.uniform1f(shading, 2);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
       gl.uniform1f(shading,3);
       gl.uniform1f(braLocation,bra?1:0);
-      gl.enableVertexAttribArray(cutLocation);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,foundationIndices);
       gl.depthMask(false);
       gl.drawElements(gl.TRIANGLES,foundationCount,gl.UNSIGNED_SHORT,0);
@@ -314,11 +344,12 @@ const fittingRender = (() => {
       gl.disableVertexAttribArray(cutLocation);
     }
 
-    return (context, {faces, skinPoints, skinTopology, skinColor, hair, bra=true, width, height, cx, cy, scale, markings=[]}) => {
+    return (context, {faces, skinPoints, skinTopology, skinColor, hair, bra=true, lighting=0, width, height, cx, cy, scale, markings=[]}) => {
       if (gl.isContextLost() || !width || !height || !scale) return false;
       if (surface.width!==width) surface.width=width;
       if (surface.height!==height) surface.height=height;
       gl.viewport(0, 0, width, height);
+      gl.uniform1f(lightLocation,lighting);
       gl.depthMask(true);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform4f(framing, 2*scale/width, 2*scale/height, 2*cx/width-1, 1-2*cy/height);

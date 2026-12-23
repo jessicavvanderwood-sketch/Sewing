@@ -145,7 +145,7 @@ const modelOutline = (() => {
     return Number((value/(subject.span-1)).toFixed(4));
   }
 
-  function measure(mask,width,height,{centerX=(width-1)/2,view='front'}={}) {
+  function measure(mask,width,height,{centerX=(width-1)/2,view='front',details=false}={}) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width<16 || height<24 || mask?.length!==width*height ||
       !Number.isFinite(centerX) || centerX<0 || centerX>=width || !['front','side'].includes(view)) {
       throw Error('The camera outline could not be read. Try taking the capture again.');
@@ -171,7 +171,27 @@ const modelOutline = (() => {
     }
     const ratios=levels.map(position=>bandRatio(chosen,position,view));
     if (ratios.some(value=>!Number.isFinite(value)||value<=0)) throw Error('The body outline was incomplete. Keep your arms clear of your waist and try again.');
-    return ratios;
+    if(!details)return ratios;
+    const span=chosen.span-1;
+    const axis=position=>{
+      const y=chosen.rowAt(position),range=Math.ceil(span*.012);
+      return median(chosen.core.slice(y-range,y+range+1).filter(Boolean).map(centerOf));
+    };
+    const center=axis(.48),neck=axis(.145);
+    // Compare the height where each side widens from neck to shoulder.
+    const reach=direction=>{
+      for(let y=chosen.rowAt(.125);y<=chosen.rowAt(.23);y++){
+        const edge=chosen.core[y]?.[direction<0?'left':'right'];
+        if((edge-neck)*direction>=span*.079)return y/span;
+      }
+      return NaN;
+    };
+    const slope=reach(1)-reach(-1);
+    const widths=Array.from({length:38},(_,i)=>bandRatio(chosen,(i+16)/100,view));
+    const offsets=levels.map(pos=>+((axis(pos)-center)/span).toFixed(5));
+    if(!widths.every(Number.isFinite)||!offsets.every(Number.isFinite))
+      throw Error('The torso was obscured. Keep your arms clear and repeat this angle.');
+    return {values:ratios,span,widths,offsets,slope:Number.isFinite(slope)?slope:0};
   }
 
   return {measure};

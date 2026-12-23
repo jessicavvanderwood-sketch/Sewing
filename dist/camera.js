@@ -19,7 +19,7 @@ const modelCamera = (() => {
     });
   }
 
-  async function readFrame(video,view,center) {
+  async function readFrame(video,view,center,details=false) {
     const {videoWidth,videoHeight}=video;
     if (!videoWidth || !videoHeight) throw Error('Wait for the camera preview before taking a capture.');
     const canvas = document.createElement('canvas');
@@ -38,8 +38,10 @@ const modelCamera = (() => {
     }
     if (mask) {
       const centerX=(center*videoWidth-left)*width/sourceWidth;
-      return {values:modelOutline.measure(mask,width,height,{centerX,view}),person:true};
+      const measured=modelOutline.measure(mask,width,height,{centerX,view,details});
+      return details?{...measured,person:true}:{values:measured,person:true};
     }
+    if(details)throw Error('360° needs on-device person detection. Open the live app online once to load it, or use Quick scan.');
     try {
       return {values:measureFrame(context.getImageData(0,0,width,height).data,width,height),person:false};
     } catch {
@@ -82,6 +84,16 @@ const modelCamera = (() => {
     const delay=root.querySelector('[data-countdown]');
     const summary=root.querySelector('[data-scan-summary]');
     const form=root.closest('form');
+    const mode=root.querySelector('[data-scan-mode]');
+    const turn=root.querySelector('[data-camera-turn]');
+    const undo=root.querySelector('[data-camera-undo]');
+    const progress=root.querySelector('[data-camera-progress]');
+    const help=root.querySelector('[data-scan-help]');
+    const height=()=>studioUnits.lengthValue(form.elements.height);
+    let views=[],audio;
+    const full=()=>mode.value==='360';
+    const prompt=()=>bodyScan.labels[views.length];
+    if(initialCapture?.front&&!initialCapture.mode)mode.value='quick';
     let stream;
     let request=0;
     let starting=false;
@@ -113,14 +125,29 @@ const modelCamera = (() => {
       front.disabled=side.disabled=!ready()||processing;
       start.disabled=Boolean(stream)||starting;
       stop.disabled=!stream&&!starting;
-      clear.disabled=processing||(!capture.front&&!capture.side);
+      clear.disabled=processing||(!capture.front&&!capture.side&&!views.length);
+      mode.disabled=delay.disabled=processing||!!views.length;
+      front.hidden=side.hidden=full();
+      turn.hidden=progress.hidden=!full();
+      undo.hidden=!views.length;
+      undo.disabled=processing;
+      turn.disabled=!ready()||processing;
+      turn.textContent=views.length?'Capture '+prompt():(+delay.value?'Start guided turn':'Capture front · 0°');
+      progress.value=views.length||(capture.mode==='360'?8:0);
+      help.textContent=full()?'Enter height above. Face the camera, then turn 45° to your right after each tone. Stay on the same spot for eight views. The timer advances automatically. Choose Off for one view at a time.':'Capture front and side views. The tape measurements above set the size.';
       front.textContent=capture.front?'Retake front':'Capture front';
       side.textContent=capture.side?'Retake side':'Capture side';
       const count=Number(!!capture.front)+Number(!!capture.side);
       summary.textContent=count+' / 2 views'+(count===2?' · '+(capture.personViews?.front&&capture.personViews?.side?'Person detection':'Backup outline')+' · '+(form.elements.height.value?'Height entered':'Using estimated height'):'');
-      root.dataset.pending=String(processing||count===1);
+      if(capture.mode==='360'){
+        const drift=Math.round(capture.calibration.variation*100);
+        summary.textContent='8 / 8 views · Height calibrated · '+drift+'% scale variation';
+      }
+      if(full()&&(views.length||!count))summary.textContent=views.length+' / 8 · '+prompt();
+      root.dataset.pending=String(processing||count===1||views.length>0);
       drawGuide();
     }
+    mode.onchange=delay.onchange=render;
     form.elements.height.addEventListener('input',render);
     function updateOutline() {
       update(capture.front&&capture.side?capture:null);
@@ -130,6 +157,8 @@ const modelCamera = (() => {
       const current=stream;
       stream=undefined;
       starting=processing=false;
+      audio?.close().catch(()=>{});audio=undefined;
+      views=[];
       current?.getTracks().forEach(track=>track.stop());
       video.srcObject=null;
       render();
@@ -156,6 +185,10 @@ const modelCamera = (() => {
     size?.observe(video);
     start.onclick=async()=>{
       if (stream || starting) return;
+      if(full()&&!(height()>=110&&height()<=225)){
+        status.textContent='Enter your barefoot height above to calibrate the camera.';
+        form.elements.height.focus();return;
+      }
       if (!navigator.mediaDevices?.getUserMedia) {
         status.textContent='Camera access needs an HTTPS page and camera permission. You can still enter your measurements.';
         return;
@@ -188,55 +221,91 @@ const modelCamera = (() => {
           'The camera couldn’t start. Turn it on again or enter your measurements.';
       }
     };
-    for (const [key,button] of [['front',front],['side',side]]) button.onclick=async()=>{
-      if (!ready() || processing) return;
-      const attempt=request;
-      processing=true;
-      status.textContent=`Finding the ${key} outline…`;
-      render();
-      try {
-        for(let i=Number(delay.value);i>0;i--){
-          status.textContent='Hold the '+key+' pose · '+i;
-          await new Promise(resolve=>setTimeout(resolve,1000));
-          if(!isCurrent(attempt))return;
-        }
-        status.textContent='Hold still · checking three frames…';
-        const samples=[];
-        for(let i=0;i<3;i++){
-          if(i)await new Promise(resolve=>setTimeout(resolve,100));
-          if(!isCurrent(attempt))return;
-          samples.push(await readFrame(video,key,center));
-        }
-        const {values,person}=stable(samples);
-        if (!isCurrent(attempt)) return;
-        const candidate={...capture,[key]:values,personViews:{...capture.personViews,[key]:person}};
-        const issue=pairIssue(candidate);
-        if(issue)throw Error(issue);
-        capture=candidate;
-        status.textContent=capture.front&&capture.side?'Both views captured. The shape will be saved with your measurements.':
-          key==='front'?'Front captured. Turn sideways and capture the side.':'Side captured. Face the camera and capture the front.';
-        if(!person)status.textContent+=' Using a background outline. Check the preview carefully.';
-        updateOutline();
-        if(capture.front&&capture.side)release();
-      } catch (error) {
-        if (isCurrent(attempt)) status.textContent=error.message+(capture[key]?' The previous view was kept.':'');
-      } finally {
-        if (isCurrent(attempt)) {
-          processing=false;
-          render();
-        }
+    function tone(frequency){
+      if(!audio)return;
+      const oscillator=audio.createOscillator(),gain=audio.createGain();
+      oscillator.frequency.value=frequency;
+      oscillator.connect(gain).connect(audio.destination);
+      gain.gain.value=.13;
+      gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.32);
+      oscillator.start();oscillator.stop(audio.currentTime+.34);
+    }
+    async function take(key){
+      if(!ready()||processing)return;
+      const attempt=request,multi=key==='turn';
+      if(multi&&+delay.value&&window.AudioContext&&!audio){
+        try{audio=new AudioContext();audio.resume().catch(()=>{});}catch{}
       }
-    };
+      processing=true;
+      render();
+      try{
+        do{
+          const label=multi?prompt():key;
+          const orientation=multi?(views.length%4===2?'side':'front'):key;
+          if(multi&&!(height()>=110&&height()<=225))throw Error('Enter your barefoot height above to calibrate the camera.');
+          for(let i=Number(delay.value);i>0;i--){
+            status.textContent=label+' · hold still in '+i+' s';
+            await new Promise(resolve=>setTimeout(resolve,1000));
+            if(!isCurrent(attempt))return;
+          }
+          status.textContent=label+' · hold still while we check three frames…';
+          const samples=[];
+          for(let i=0;i<3;i++){
+            if(i)await new Promise(resolve=>setTimeout(resolve,115));
+            if(!isCurrent(attempt))return;
+            samples.push(await readFrame(video,orientation,center,multi));
+          }
+          if(!isCurrent(attempt))return;
+          const {values,person}=stable(samples);
+          if(multi){
+            const candidate=[...views,bodyScan.observe(samples,views)];
+            if(candidate.length<8){
+              views=candidate;
+              tone(720);render();
+              status.textContent='Turn 45° to your right · '+prompt();
+              continue;
+            }
+            capture=bodyScan.reconstruct(candidate);
+            views=[];
+            status.textContent='Turn complete. Check the estimated measurements and posture below before saving.';
+            tone(1100);
+          }else{
+            const previous=capture.mode==='360'?{}:capture;
+            const candidate={...previous,[key]:values,personViews:{...previous.personViews,[key]:person}};
+            const issue=pairIssue(candidate);
+            if(issue)throw Error(issue);
+            capture=candidate;
+            status.textContent=capture.front&&capture.side?'Both views captured. The shape will be saved with your measurements.':
+              key==='front'?'Front captured. Turn sideways and capture the side.':'Side captured. Face the camera and capture the front.';
+            if(!person)status.textContent+=' Using a background outline. Check the preview carefully.';
+          }
+          updateOutline();
+          if(capture.front&&capture.side)release();
+          return;
+        }while(+delay.value&&isCurrent(attempt));
+      }catch(error){
+        if(isCurrent(attempt)){
+          tone(195);
+          status.textContent=error.message+(multi?' Paused at '+prompt()+'.':capture[key]?' The previous view was kept.':'');
+        }
+      }finally{
+        if(isCurrent(attempt)){processing=false;render();}
+      }
+    }
+    front.onclick=()=>take('front');
+    side.onclick=()=>take('side');
+    turn.onclick=()=>take('turn');
+    undo.onclick=()=>{if(processing)return;views.pop();render();status.textContent='Return to '+prompt()+'.';};
     stop.onclick=()=>{
       release();
-      status.textContent='Camera off. Any captured outline is still available in this form.';
+      status.textContent='Camera off. Completed scans stay in this form.';
     };
     root.addEventListener('toggle',()=>{
       if (!root.open&&(stream||starting)) stop.onclick();
     });
     clear.onclick=()=>{
       if (processing) return;
-      capture={};
+      views=[];capture={};
       status.textContent='Camera outline cleared.';
       render();
       updateOutline();

@@ -89,9 +89,21 @@ const atelier=(()=>{
    <label>Direction<select data-control="direction"><option value="0">From left</option><option value="180">From right</option><option value="90">From behind</option><option value="-90">From front</option></select></label>
    <label><input type="checkbox" data-control="turbulent" checked> Vary gusts</label>
    <label>Grain<select data-control="grain"><option value="0">Straight</option><option value="45">Bias · 45°</option><option value="90">Crossgrain</option></select></label>
+   <label>Lighting<select data-control="lighting"><option value="0">Soft studio</option><option value="1">Daylight</option><option value="2">Warm side light</option></select></label>
    <label><input type="checkbox" data-control="heat"> Strain · 0 to 25%+</label>
    <button data-control="test-pull">Pull test</button><button data-control="reset">Reset cloth</button></div>
-   <p class="lab-note">Strain estimates local stretch from the starting shape. Check fit on a physical sample.</p>
+   <details class="pressure-options" data-slip><summary>Slip &amp; support</summary>
+   <label>Surface friction<select data-control="friction"><option value="auto">Match fabric</option><option value="0.12">Low · slippery</option><option value="0.45">Medium</option><option value="0.85">High · grippy</option></select></label>
+   <div data-control="shift" class="pressure-report"></div>
+   <button type="button" data-control="support-test">Test support</button>
+   <label><input type="checkbox" data-control="reinforce"> ${preview?'Preview extra support':'Add reinforcement to work order'}</label>
+   <p class="lab-note">Compare peak upper-edge movement with the same pull before and after adding support. Estimates are limited to small shifts. Check the basted garment while sitting and moving.</p></details>
+   <details class="pressure-options"><summary>Compression &amp; softness</summary>
+   <label>Extra negative ease <output data-control="reduction-out"></output><input data-control="reduction" type="range" value="0" max="20"></label>
+   <label>Body softness <output data-control="softness-out"></output><input data-control="softness" type="range" value="50"></label>
+   <div data-control="loads" class="pressure-report"></div>
+   <p class="lab-note">Preview a smaller garment over the bust, waist and hips. The percentages estimate fabric stretch. A warning marks stretch beyond the fabric setting. Test with a physical sample before cutting.</p>
+   <button type="button" data-control="relax">Reset compression</button></details>
    ${preview?'':portraitFields()}</div>`;
    const foot=document.createElement('div');
    foot.className='loom-camera';
@@ -112,7 +124,7 @@ const atelier=(()=>{
    let material,type,angle,pitch,prior,modelKey;
    function read(k){return $(k).type==='checkbox'?$(k).checked:$(k).value}
    function restore(k,value){if(value!=null)$(k)[$(k).type==='checkbox'?'checked':'value']=value}
-   const keys=['grain','power','turbulent','direction','heat','zoom'];
+   const keys=['grain','power','turbulent','direction','heat','zoom','lighting','reduction','softness','friction','reinforce'];
    function sync(){
      for(const k of keys)v[k]=read(k);
      Object.assign(v,{fan,mode,angle,pitch,size:size?.value,pose:field('pose').value,
@@ -134,6 +146,12 @@ const atelier=(()=>{
    function capture(next){
      const old=sim;
      scene=next;sim=null;
+     $('support-test').disabled=$('reinforce').disabled=!next.support;
+     const movement=next.support?.migration||0;
+     $('shift').textContent=next.support?next.support.region+(read('reinforce')?' · reinforced':' · as designed')+
+       (movement>.0007?studioUnits.text(' · pose shift '+(movement/drape.cm).toFixed(1)+' cm'):''):'Select a studio body for the slip test.';
+     const zones=next.contactFit?.zones.filter(b=>b.covered);
+     $('loads').textContent=zones?zones.map(b=>b.key[0].toUpperCase()+b.key.slice(1)+' '+(100*b.strain).toFixed(1)+'%'+(b.load>1?' · over stretch limit':'')).join('  /  '):'Choose a fitted studio model to preview compression.';
      backdrop.width=next.width;backdrop.height=next.height;
      backdrop.getContext('2d').drawImage(canvas,0,0);
      if(old&&prior){
@@ -164,6 +182,10 @@ const atelier=(()=>{
      }
      type=basePattern(p).id;material=analysis.material;
      analysis.studioZoom=+$('zoom').value/100;
+     analysis.contact={reduction:+read('reduction'),softness:+read('softness'),grain:+read('grain')};
+     analysis.sliding={friction:read('friction'),reinforce:read('reinforce')};
+     analysis.lighting=+read('lighting');
+     for(const k of ['reduction','softness'])$(k+'-out').textContent=read(k)+'%';
      analysis.capture=capture;
      return [p,changes,b];
    }
@@ -182,12 +204,25 @@ const atelier=(()=>{
          ctx.beginPath();f.points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=f.paint;ctx.fill();
        }
      }
-     $('report').textContent='Strain (99th percentile) '+(100*strain).toFixed(1)+'%  ·  Peak '+(peak*100).toFixed(1)+'%';
+     const reading=sim.slide?.reading;
+     let supportNote='';
+     if(reading){
+       const peak=reading.peak/drape.cm;
+       supportNote=studioUnits.text(scene.support.region+' · peak shift '+peak.toFixed(1)+' cm');
+       if(peak>1)supportNote+=read('reinforce')?' · check fit on a sample':' · try reinforcement';
+       $('shift').textContent=supportNote;
+     }
+     $('report').textContent='Strain (99th percentile) '+(100*strain).toFixed(1)+'%  ·  Peak '+(peak*100).toFixed(1)+'%'+(supportNote?' · '+supportNote:'');
    }
    function tick(){
      raf=0;if(!alive||!scene||!canvas.isConnected)return;
      for(let i=0;i<2;i++){
-       if(test){test.time++;grab.dx=.205*Math.min(1,test.time/16);if(test.time>=42){test=grab=null}}
+       if(test){
+         const t=Math.min(1,++test.time/16);
+         grab.dx=(test.support?.08:.205)*t;
+         if(test.support)grab.dy=.115*t;
+         if(test.time>=42){test=grab=null}
+       }
        const angle=+$('direction').value*Math.PI/180;
        phase+=.098;
        const power=+$('power').value/100;
@@ -245,6 +280,23 @@ const atelier=(()=>{
    $('gust').onclick=()=>{wind=35;run()};
    $('heat').onchange=()=>{if(scene)paint()};
    $('grain').onchange=draw;
+   $('lighting').onchange=draw;
+   $('friction').onchange=$('reinforce').onchange=()=>{sync();draw()};
+   $('support-test').onclick=()=>{
+     if(!scene?.support)return;
+     setFan(false);stop();raf=0;sim=null;sync();draw();
+     const s=ensure();
+     // Use the same off-center pull for each construction choice, then
+     // release so the user can inspect rebound under gravity.
+     const point=s.nodes.filter(n=>n.theta!==undefined&&!n.pin)
+       .sort((a,b)=>Math.abs(a.Y-s.top-.18)-Math.abs(b.Y-s.top-.18)+.25*(b.X-a.X)+.16*(b.Z-a.Z))[0];
+     if(!point){$('shift').textContent='No movable shell on this pattern.';return}
+     const k=scene.scale/(1-point.z/3.7);
+     grab=s.grip(scene.cx+k*point.x,scene.cy+k*point.y);
+     if(grab){test={time:0,support:true};run()}
+   };
+   for(const k of ['reduction','softness'])$(k).oninput=draw;
+   $('relax').onclick=()=>{$('reduction').value=0;$('softness').value=50;sync();draw()};
    $('reset').onclick=()=>{setFan(false);stop();raf=0;sim=null;choose(mode);draw()};
    $('zoom').oninput=draw;
    for(const [key,yaw] of [['front',0],['side',90],['back',180],['home',0]]){

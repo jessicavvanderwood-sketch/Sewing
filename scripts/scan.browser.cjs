@@ -27,7 +27,7 @@ const server=http.createServer((req,res)=>{
    navigator.mediaDevices.getUserMedia=async()=>stream;
    await modelPerson.prepare();
  });
- await p.click('[data-action=add-model]');await p.fill('#model-form [name=name]','Example scan');await p.fill('#model-form [name=height]','170');await p.click('[data-model-camera] summary');await p.selectOption('[data-countdown]','0');
+ await p.click('[data-action=add-model]');await p.fill('#model-form [name=name]','Example scan');await p.fill('#model-form [name=height]','170');await p.click('[data-model-camera] summary');await p.selectOption('[data-scan-mode]','quick');await p.selectOption('[data-countdown]','0');
  await p.click('[data-camera-start]');await p.evaluate(()=>stance(0));
  async function capture(k){
    await p.click('[data-camera-'+k+']');await p.waitForFunction(()=>!document.querySelector('[data-camera-clear]').disabled||!document.querySelector('[data-camera-front]').disabled);
@@ -43,6 +43,7 @@ const server=http.createServer((req,res)=>{
  return b.scan.personViews.front&&b.scan.personViews.side&&b.height===170&&b.bust===92&&b.scan.front.length===9&&b.scan.side.length===9&&a.vertices.some(([x],i)=>Math.abs(x-c.vertices[i][0])>.0001);
  }));console.log('PASS two-view scan, reload and mesh change');
  await p.click('[data-action=add-model]');await p.click('[data-model-camera] summary');
+ await p.selectOption('[data-scan-mode]','quick');
  await p.evaluate(()=>{navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('Denied','NotAllowedError'))});
  await p.click('[data-camera-start]');assert.match(await p.innerText('[data-model-camera] [role=status]'),/declined/);
  console.log('PASS camera denial');

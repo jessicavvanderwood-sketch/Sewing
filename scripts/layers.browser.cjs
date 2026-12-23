@@ -26,13 +26,13 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
     const canvas=document.createElement('canvas');canvas.width=380;canvas.height=510;
     const c=canvas.getContext('2d',{willReadFrequently:true});
     const data=()=>c.getImageData(0,0,canvas.width,canvas.height).data;
-    const m=getModel('jessica-studio'),out=[];
+    const m={...getModel('jessica-studio'),posture:{forward:3,lateral:1,shoulder:1,pelvis:.5}},out=[];
     for(const kind of ['dress','top','skirt','trousers']){
       const p={...getPattern(kind),color:'#0066ee'};
       for(const a of [0,1.57,Math.PI]){
         for(const pose of ['stand','sit']){
           let scene;
-          const render=()=>drawModel(canvas,p,a,garmentPreviewChanges(p),m,false,{pose:fabricFit.poses[pose],...patternPreviewFabric(p),material:fitFabricValues('Cotton poplin'),show:false,capture:s=>scene=s});
+          const render=()=>drawModel(canvas,p,a,garmentPreviewChanges(p),m,false,{pose:fabricFit.poses[pose],...patternPreviewFabric(p),material:fitFabricValues('Cotton poplin'),show:false,contact:{softness:65,reduction:8,grain:45},sliding:{friction:'auto',reinforce:false},capture:s=>scene=s});
           function check(draw){
             window.ignorePanels=true;draw();const before=data();
             window.ignorePanels=false;draw();const after=data();
@@ -49,6 +49,7 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
             const sim=drape.build(scene,{...fitFabricValues('Cotton poplin'),type:kind,grain:45});
             for(let i=0;i<20;i++)sim.step(null,{force:.003,x:1,z:0,phase:i*.098});
             sim.project(false);
+            if(!sim.slide?.reading||!scene.skinPoints.every(p=>p.every(Number.isFinite)))throw Error('Missing support or invalid skin');
             check(()=>{c.clearRect(0,0,canvas.width,canvas.height);fittingRender.paint(c,scene)});
           }
         }
