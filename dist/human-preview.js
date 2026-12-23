@@ -719,96 +719,12 @@ const humanPreview = (() => {
       const primary=Math.max(0,(-.45*normal[0]+.56*normal[1]-.70*normal[2])/norm);
       const fill=Math.max(0,(.80*normal[0]+.15*normal[1]-.35*normal[2])/norm);
       const light=.66+.31*primary+.09*fill;
-      const tone=skin.map(value=>Math.min(255,Math.round(value*light)));
+      const p=humanMeshData.profiles[0],x=Math.abs(indices.reduce((n,i)=>n+p[3*i],0)/4),y=indices.reduce((n,i)=>n+p[3*i+1],0)/4;
+      const under=(y>2.77&&y<4.25&&x<1.63)||(y>4&&y<5.4&&Math.abs(x-1.08)<.18)||(y>-1.14&&y<1.18&&x<2.06);
+      const tone=(under?[58,44,56]:skin).map(value=>Math.min(255,Math.round(value*light)));
       faces.push({points:indices.map(index=>screen[index]),depth:(a[2]+b[2]+c[2]+d[2])/4,paint:'rgb('+tone.join(',')+')',skin:true});
     }
     return faces;
-  }
-
-  let studio;
-  function studioRenderer() {
-    const surface=document.createElement('canvas');
-    let gl;
-    // Browsers without GPU acceleration continue to use the canvas renderer.
-    if (typeof WebGLRenderingContext==='undefined') return null;
-    try { gl=surface.getContext('webgl',{alpha:true,antialias:true}); } catch {return null;}
-    if (!gl) return null;
-    const shader=(kind,source)=>{
-      const result=gl.createShader(kind);
-      gl.shaderSource(result,source);
-      gl.compileShader(result);
-      if (!gl.getShaderParameter(result,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(result));
-      return result;
-    };
-    const program=gl.createProgram();
-    gl.attachShader(program,shader(gl.VERTEX_SHADER,`
-      attribute vec3 point;
-      attribute vec3 normal;
-      uniform vec2 framing;
-      varying vec3 direction;
-      void main() {
-        direction=normal;
-        float w=1.0-point.z*.25;
-        gl_Position=vec4(point.x*framing.x,-point.y*framing.y-.03*w,-point.z*.25,w);
-      }
-    `));
-    gl.attachShader(program,shader(gl.FRAGMENT_SHADER,`
-      precision mediump float;
-      varying vec3 direction;
-      uniform vec3 skin;
-      void main() {
-        vec3 n=normalize(direction);
-        float key=max(0.0,dot(n,normalize(vec3(-.45,-.56,.7))));
-        float fill=max(0.0,dot(n,normalize(vec3(.8,-.15,.35))));
-        float rim=max(0.0,dot(n,normalize(vec3(.63,-.3,-.7))));
-        gl_FragColor=vec4(skin*(.64+.33*key+.10*fill+.11*rim),1.0);
-      }
-    `));
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) return null;
-    gl.useProgram(program);
-    const triangles=new Uint16Array(topology.length/4*6);
-    for (let i=0,j=0;i<topology.length;i+=4,j+=6) {
-      const [a,b,c,d]=topology.slice(i,i+4);
-      triangles.set([a,b,c,a,c,d],j);
-    }
-    const elements=gl.createBuffer();
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,elements);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,triangles,gl.STATIC_DRAW);
-    const buffer=gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-    for (const [name,offset] of [['point',0],['normal',12]]) {
-      const location=gl.getAttribLocation(program,name);
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location,3,gl.FLOAT,false,24,offset);
-    }
-    const framing=gl.getUniformLocation(program,'framing');
-    const tint=gl.getUniformLocation(program,'skin');
-    gl.enable(gl.DEPTH_TEST);
-    return (context,points,skin,width,height,scale)=>{
-      if (gl.isContextLost()) return false;
-      if (surface.width!==width) surface.width=width;
-      if (surface.height!==height) surface.height=height;
-      const vertices=new Float32Array(points.length*6);
-      points.forEach((point,i)=>vertices.set(point,i*6));
-      for (let i=0;i<triangles.length;i+=3) {
-        const a=points[triangles[i]],b=points[triangles[i+1]],c=points[triangles[i+2]];
-        const u=b.map((value,j)=>value-a[j]),v=c.map((value,j)=>value-a[j]);
-        const normal=[u[2]*v[1]-u[1]*v[2],u[0]*v[2]-u[2]*v[0],u[1]*v[0]-u[0]*v[1]];
-        for (let j=0;j<3;j++) {
-          const base=triangles[i+j]*6+3;
-          for (let axis=0;axis<3;axis++) vertices[base+axis]+=normal[axis];
-        }
-      }
-      gl.viewport(0,0,width,height);
-      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.DYNAMIC_DRAW);
-      gl.uniform2f(framing,2*scale/width,2*scale/height);
-      gl.uniform3f(tint,...skin.map(value=>value/255));
-      gl.drawElements(gl.TRIANGLES,triangles.length,gl.UNSIGNED_SHORT,0);
-      context.drawImage(surface,0,0);
-      return true;
-    };
   }
 
   function draw(canvas,body,angle) {
@@ -824,11 +740,7 @@ const humanPreview = (() => {
     context.fillStyle='#3a1e271f';
     context.fill();
     const skinColor=atelier.appearance(body)?.tone||body.skin||'#d7b69d';
-    if(fittingRender.paint(context,{faces:[],skinPoints:points,skinTopology:topology,skinColor,hair:atelier.appearance(body)?.hair,width,height,cx:width/2,cy:height*.515,scale}))return;
-    if (studio===undefined) {
-      try { studio=studioRenderer(); } catch { studio=null; }
-    }
-    if (studio?.(context,points,skin,width,height,scale)) return;
+    if(fittingRender.paint(context,{faces:[],skinPoints:points,skinTopology:topology,skinColor,bra:sewingModels.profileOf(body)==='female',hair:atelier.appearance(body)?.hair,width,height,cx:width/2,cy:height*.515,scale}))return;
     const screen=points.map(([x,y,z])=>{
       const p=4/(4-z);
       return [width/2+x*scale*p,height*.515+y*scale*p];

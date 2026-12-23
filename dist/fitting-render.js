@@ -22,6 +22,8 @@ const fittingRender = (() => {
     }
     attach(gl.VERTEX_SHADER, `
       attribute vec3 position;
+      attribute vec3 patternPoint;
+      varying vec3 cut;
       attribute vec3 normal;
       attribute vec4 material;
       uniform vec4 framing;
@@ -37,11 +39,54 @@ const fittingRender = (() => {
         float magnitude = length(normal);
         direction = magnitude > 0.000000001 ? normal / magnitude : vec3(0.0, 0.0, 1.0);
         color = material;
+        cut = patternPoint;
       }
     `);
     attach(gl.FRAGMENT_SHADER, `
       precision mediump float;
       uniform float shading;
+      uniform float bra;
+      varying vec3 cut;
+      // Four-way stretch foundation panels use the body bind space as
+      // pattern coordinates. Every pose uses exactly the same panel cut.
+      vec3 foundation(vec3 n, float light) {
+        float x=abs(cut.x), y=cut.y, z=cut.z;
+        float front=smoothstep(-.12,.93,z);
+        float band=0.0, seam=0.0, piping=0.0;
+        if(y>2.4 && bra>.5){
+          // Contoured cups, bridge, wings and straps over both shoulders.
+          float apex=1.025+.055*(y-4.0);
+          float bridge=smoothstep(.0,1.07,x);
+          float plunge=3.66+.77*bridge;
+          float top=mix(3.79,plunge,front)-.54*smoothstep(1.09,1.54,x);
+          float base=2.88-.045*cos(x*2.7);
+          float strap=.095-abs(x-apex);
+          float cups=min(min(y-base,top-y),1.59-x);
+          float edge=max(cups,min(strap,y-3.56));
+          if(edge<0.0)discard;
+          piping=1.0-smoothstep(.018,.042,edge);
+          band=1.0-smoothstep(.146,.18,y-base);
+          float wire=length(vec2((x-.754)*.965,(y-3.74)*.925));
+          seam=front*(1.0-smoothstep(.015,.045,abs(wire-.615)))*step(y,3.79);
+          seam=max(seam,(1.0-smoothstep(.009,.026,abs(y-base-.16))));
+          // Slider hardware and the back clasp.
+          if((strap>0.0 && abs(y-4.73)<.045 && z>.3)||
+             (z<0.0 && x<.035 && y<3.72))return vec3(.85,.68,.48)*light;
+        }else if(y<1.65){
+          // Full seat, curved leg openings, doubled waist elastic and gusset.
+          float waist=1.02+.16*smoothstep(.1,1.58,x);
+          float leg=mix(-1.03+.7*smoothstep(.52,1.83,x),-1.09+1.32*smoothstep(.22,1.78,x),front);
+          float edge=min(waist-y,y-leg);
+          if(edge<0.0||x>2.08)discard;
+          piping=1.0-smoothstep(.028,.055,edge);
+          band=1.0-smoothstep(.17,.19,waist-y);
+          seam=1.0-smoothstep(.008,.025,abs(waist-y-.18));
+          seam=max(seam,front*(1.0-smoothstep(.007,.025,abs(x-.65-.33*y))));
+        }else discard;
+        vec3 satin=mix(vec3(.205,.155,.197),vec3(.125,.093,.135),band);
+        float sheen=pow(max(0.0,dot(n,normalize(vec3(-.35,-.65,1.5)))),17.0);
+        return (satin+.05*seam+.13*piping)*light+(.065+.09*band)*sheen;
+      }
       varying vec3 direction;
       varying vec4 color;
       void main() {
@@ -62,6 +107,10 @@ const fittingRender = (() => {
         vec3 soft=vec3(.15,.13,.12)*rim+vec3(.055,.047,.04)*shine;
         vec3 skin=color.rgb*(vec3(.51,.43,.41)+.53*key+.14*fill)+soft;
         vec3 cloth=color.rgb*(.75+.32*key+.10*fill)+.085*edge+.045*shine;
+        if(shading==3.0){
+          gl_FragColor=vec4(foundation(n,.77+.36*key+.14*fill),1.0);
+          return;
+        }
         gl_FragColor=vec4(shading==2.0?skin:cloth,color.a);
       }
     `);
@@ -78,6 +127,15 @@ const fittingRender = (() => {
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride * 4, offset * 4);
     }
+    const cutLocation=gl.getAttribLocation(program,'patternPoint');
+    const braLocation=gl.getUniformLocation(program,'bra');
+    const patternBuffer=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,patternBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(humanMeshData.profiles[0]),gl.STATIC_DRAW);
+    gl.vertexAttribPointer(cutLocation,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vertices);
+    const foundationIndices=gl.createBuffer();
+    let foundationCount=0;
     const framing = gl.getUniformLocation(program, 'framing');
     const shading = gl.getUniformLocation(program, 'shading');
     gl.uniform1f(gl.getUniformLocation(program, 'focal'), focal);
@@ -198,7 +256,7 @@ const fittingRender = (() => {
       drawArray(data,gl.TRIANGLES,0);
     }
     let lastSkin;
-    function drawSkin(points, topology, skin) {
+    function drawSkin(points, topology, skin, bra) {
       if (!points?.length || !topology?.length) return;
       if (cachedTopology !== topology) {
         indices = new Uint16Array(topology.length / 4 * 6);
@@ -207,6 +265,21 @@ const fittingRender = (() => {
           indices.set([a,b,c,a,c,d], j);
         }
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
+        // Extract two skinned submeshes. Sharing the exact surface vertices
+        // avoids a second collision shell or a camera-dependent depth bias.
+        const panels=[],p=humanMeshData.profiles[0];
+        for(let i=0;i<indices.length;i+=3){
+          for(let j=i;j<i+3;j++){
+            const k=indices[j]*3,y=p[k+1];
+            if((y>=2.58&&y<=5.65&&Math.abs(p[k])<1.8)||(y>=-1.3&&y<=1.45&&Math.abs(p[k])<2.3)){
+              panels.push(indices[i],indices[i+1],indices[i+2]);break;
+            }
+          }
+        }
+        foundationCount=panels.length;
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,foundationIndices);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(panels),gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIndices);
         cachedTopology = topology;
       }
 
@@ -230,9 +303,18 @@ const fittingRender = (() => {
       gl.uniform1f(shading, 2);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
       gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+      gl.uniform1f(shading,3);
+      gl.uniform1f(braLocation,bra?1:0);
+      gl.enableVertexAttribArray(cutLocation);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,foundationIndices);
+      gl.depthMask(false);
+      gl.drawElements(gl.TRIANGLES,foundationCount,gl.UNSIGNED_SHORT,0);
+      gl.depthMask(true);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,skinIndices);
+      gl.disableVertexAttribArray(cutLocation);
     }
 
-    return (context, {faces, skinPoints, skinTopology, skinColor, hair, width, height, cx, cy, scale, markings=[]}) => {
+    return (context, {faces, skinPoints, skinTopology, skinColor, hair, bra=true, width, height, cx, cy, scale, markings=[]}) => {
       if (gl.isContextLost() || !width || !height || !scale) return false;
       if (surface.width!==width) surface.width=width;
       if (surface.height!==height) surface.height=height;
@@ -302,7 +384,7 @@ const fittingRender = (() => {
         return output;
       }
 
-      drawSkin(skinPoints, skinTopology, skinColor);
+      drawSkin(skinPoints, skinTopology, skinColor,bra);
       drawEyes(skinPoints);
       if(hair==='ponytail')drawPonytail(skinPoints);
       else if(hair==='waves')drawWaves(skinPoints);

@@ -14,8 +14,19 @@ Then open http://localhost:8000. The project uses plain HTML, CSS and JavaScript
 
 ## Studio workflow
 
+Home resumes recent work. Studio keeps the current design or fitting session on this device. Patterns, Fabrics and Models are direct shortcuts. Open Projects to revisit drafts. Old Drape links lead to Studio.
+
+Use Rotate, Pull cloth, Gust or Start wind directly over the model. Options contains grain, direction, strength, variable gusts, the strain overlay, reset and temporary appearance controls. Fit view resets the camera. Reset cloth releases the simulation without changing the size or material. Changing the pattern can change the physical mesh. Saving a pattern records the setup, excluding live cloth motion. Fit tightness and local cloth strain are separate estimates.
+
+The standard rigged bodies wear briefs. Female forms also wear a bra. Panel submeshes follow the posed surface and share its depth. They are separate from the outer pattern and add no simulated thickness. Arbitrary imported OBJ surfaces have no standard garment landmarks.
+
+Use Save revision to record a fit independently. Alter existing and Make new open an order review. In an order, jump to the first unchecked step, preparation, cutting or machine settings. Order previews are temporary until you explicitly make a copy.
+
+Scan with camera combines three observations per view. Use a level camera, the timer and both front and side views. If person detection cannot load, use a contrasting plain background and review the backup result carefully. The model estimates proportions from nine outline bands per view. Check height, bust, waist, hip and shoulder measurements with a tape. The camera does not capture a detailed 3D surface. For private drafts keep browser storage available and avoid clearing site data.
+
+
 - **Brand Kit** stores a name, tagline, logo, color palette and guidelines.
-- **Pattern Library** holds construction guides, custom designs, and garment revisions. Choose **Fit and revise** to adjust a saved garment on a model or **New custom piece** to start a design.
+- **Pattern Library** holds construction guides, custom designs, and garment revisions. Choose **Fit** to adjust a saved garment on a model or **New design** to start a design.
 - **Work Orders** copies the fabric, tools and construction checklist from a style. Choose an optional production size and check off steps to update progress.
 - **Sewing Basics** shows Brother CP2160F setup, cutting-board layout, straight seams, and a fabric coaster project. Each illustrated lesson breaks the work into actions and checks. The video library shows seams, neckline finishes, and sleeve construction.
 
@@ -34,9 +45,9 @@ Open [Jessica’s Sewing Dashboard](https://jessicavvanderwood-sketch.github.io/
 ## Fit a model and keep garment revisions
 
 1. Open **Model Library** and choose a preset form or create one from measurements. A custom model can also include an upright, low-poly OBJ torso under 1 MB with Y pointing up and the front toward +Z. Enter actual measurements separately.
-2. In **Pattern Library**, select **Fit and revise** on a garment. Choose the model and fabric, then adjust the fit. The controls follow the garment’s cut and features.
+2. In **Pattern Library**, select **Fit** on a garment. Choose the model and fabric, then adjust the fit. The controls follow the garment’s cut and features.
 3. Choose **Tailor between revisions** to compare changes against the starting garment or use a saved revision as the target. Choose **Make a new garment** to save the fit as a separate design with a construction work order.
-4. Use **View guide and revisions** to select an earlier version. Choose **Fit and revise** to start from it or **Make this revision again** to copy its construction and alteration sequence into a fresh work order.
+4. Use **View guide and revisions** to select an earlier version. Choose **Fit** to start from it or **Make this revision again** to copy its construction and alteration sequence into a fresh work order.
 
 Tool photos show representative examples. The Brother machine photo links to the accompanying official resources in Sewing Basics. Use a sewing sample to check the preview’s estimated drape and fit.
 
@@ -66,15 +77,15 @@ Under **Seam overlay**, place lace centered, left, or right of the seam. Centere
 
 Open **Seams → Ruffle attachment seams** in New custom piece, or open **Ruffle attachment seams** in Fit and revise. Add a seam and choose how far down it sits from the upper edge at the side to the main hem. Add a gathered ruffle and set its finished drop and fullness, or start with **Add ruffle tiers**. Select a seam or tier in the preview to reach its controls. Work orders show where to mark each row, how to calculate strip length, and how to sew the tiers from the bottom up.
 
-Open **Slits** under **Trims & details** or in **Fit and revise**. Choose the main hem, either trouser leg, or either sleeve where fitted. Set the position, length from the finished hem, and opening width. A width of zero brings the edges together at rest. Sleeve options include a faced vent, bound placket, and button-and-loop vent. The work order shows where to stop cutting and how to finish the selected opening. [Sleeve Plackets and Bands](https://pubs.nmsu.edu/_c/C222/index.html)
+Open **Slits** under **Trims & details** or in **Fit**. Choose the main hem, either trouser leg, or either sleeve where fitted. Set the position, length from the finished hem, and opening width. A width of zero brings the edges together at rest. Sleeve options include a faced vent, bound placket, and button-and-loop vent. The work order shows where to stop cutting and how to finish the selected opening. [Sleeve Plackets and Bands](https://pubs.nmsu.edu/_c/C222/index.html)
 
 Choose **Keyhole** at the front or **Keyhole back** in Back style. Set the shape, width, depth, position below the neckline and bridge or button-loop finish for each opening. **Notched** adds a narrow split at the front edge, with width and depth in Fit. [Creating Rouleau Button Loops](https://www.seamwork.com/sewing-tutorials/creating-rouleau-button-loops) · [Notched Carpe Diem Top](https://fitforartpatterns.com/2022/05/03/notched-carpe-diem-top/)
 
-Open **Left and right fit → Back neckline** to change the width and depth on the wearer’s left and right separately. Select either rear edge in the preview to open its controls. In **Fit and revise**, use **Left and right back neckline**. The work order records each changed side and shows how to trace the matching facing.
+Open **Left and right fit → Back neckline** to change the width and depth on the wearer’s left and right separately. Select either rear edge in the preview to open its controls. In **Fit**, use **Left and right back neckline**. The work order records each changed side and shows how to trace the matching facing.
 
 Choose a button closure to edit the button count, diameter, spacing and first position. **Wrap ties** offers length, width and placement. **Drawstring waistband** is available for trousers and skirts and includes cord dimensions, casing depth and exit placement. Illustrated work orders show the selected measurements.
 
-Select **Fit sliders** to open the **Fit adjustments** panel. Both workflows use the same sliders, fabric weight, stretch and drape settings, poses, motion playback, and tightness map. Saved designs keep their fabric and fit settings for revisions and construction work orders.
+Select **Fit** to open the **Fit adjustments** panel. Both workflows use the same sliders, fabric weight, stretch and drape settings, poses, motion playback, and tightness map. Saved designs keep their fabric and fit settings for revisions and construction work orders.
 
 Use **Design**, **Fit**, **Seams**, **Layers**, or **Trims & details** to browse related controls beside the preview. Select a visible garment detail to highlight it, switch to its panel, and focus the matching control. **Edit on garment** can show extra seam guides or focus left and right fit on one side. **View only** lets you inspect the preview without selecting controls. Drag the canvas to rotate and use the tilt and zoom controls to inspect a detail. Undo and redo apply to fit, seams, layers, trims, and closure edits.
 
@@ -88,15 +99,15 @@ Select **Fit to model** to use a saved model’s chest, waist, hip and shoulder 
 
 ## Personal models and archives
 
-In **Model Library**, add a model and enter your measurements. In the model editor, open **Shape your form with a camera**. Keep your head and feet in view and tap the preview if you need to move the guide toward yourself. Take a front capture, turn to the side, and take a side capture from the same spot. The app uses both outlines to approximate your shape and uses your entered measurements for sizing. Camera frames are processed on your device. The saved model contains your measurements and numeric outline ratios. Camera access requires permission and HTTPS. See [camera model and runtime credits](dist/vendor/mediapipe/NOTICE.txt).
+In **Model Library**, add a model and enter your measurements. In the model editor, open **Scan with camera**. Keep your head and feet in view and tap the preview if you need to move the guide toward yourself. Take a front capture, turn to the side, and take a side capture from the same spot. The app uses both outlines to approximate your shape and uses your entered measurements for sizing. Camera frames are processed on your device. The saved model contains your measurements and numeric outline ratios. Camera access requires permission and HTTPS. See [camera model and runtime credits](dist/vendor/mediapipe/NOTICE.txt).
 
-**Show archive** in the Model and Pattern Libraries reveals archived entries and their Restore buttons. In a named garment's revision picker, you can archive the selected revision or the garment's full revision history. Existing work orders can still use archived garments and saved revisions.
+**Archived** in the Model and Pattern Libraries reveals archived entries and their Restore buttons. In a named garment's revision picker, you can archive the selected revision or the garment's full revision history. Existing work orders can still use archived garments and saved revisions.
 
 ## Vanderwood identity and fabric fit preview
 
 The Brand Kit includes the approved condensed Vanderwood wordmark and a charcoal and mushroom palette. Use **Use Vanderwood identity** to apply it in a browser that already has a customized brand kit.
 
-Choose a fabric preset and enter its weight in g/m². Under **Fabric stretch and drape**, set crosswise stretch, lengthwise stretch, and drape firmness. The tightness map compares estimated stretch demand against an illustrative nonlinear response for the fabric. **Movement** includes static poses and playable motions. Neckline controls adjust the front depth, front width, and back depth independently.
+Choose a fabric preset and enter its weight in g/m². Under **Stretch & drape**, set crosswise stretch, lengthwise stretch, and drape firmness. The tightness map compares estimated stretch demand against an illustrative nonlinear response for the fabric. **Movement** includes static poses and playable motions. Neckline controls adjust the front depth, front width, and back depth independently.
 
 Choose a pose or motion and use its **Add ease** button to adjust room for that movement. **Add ease for all movements** checks the available poses and motion loops and proposes one set of changes. The preview uses estimated ease, simplified garment contact, and illustrative material parameters. Verify movement and fit on a sewing sample. The shape and color contours draw on [Ansys Contour Results](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/motion_ug/motion_ug_using_postproc_contour.html) and [Ansys material nonlinearity documentation](https://ansyshelp.ansys.com/public/Views/Secured/corp/v252/en/ans_thry/thy_undmat.html).
 
@@ -138,7 +149,7 @@ The model editor estimates blank landmark heights using adult references and the
 
 The preview uses the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) and [MPFB adult morph targets](https://github.com/makehumancommunity/mpfb2/tree/master/src/mpfb/data/targets/macrodetails), released under [CC0 1.0](https://www.makehumancommunity.org/about/license.html). The generation command and asset inputs are documented in `scripts/build-human-mesh.py`. The geometry ships with the dashboard and the preview runs on the device.
 
-In **Design Studio**, use **Custom fields** to build from a garment type or **Photo reference** to take or upload a photo. Confirm a camera capture with **Use photo**. The photo analysis happens on the device and suggests a starting silhouette and visible details. The selected model provides the measurements. Review fabric, back, closure, and construction choices before saving. Design fields include neckline, straps, back styles, pant cuts and rise, structured bodices and corsets, and compatible closures.
+In **Design Studio**, use the design controls to build from a garment type or **Camera & photo** to take or upload a photo. Confirm a camera capture with **Use photo**. The photo analysis happens on the device and suggests a starting silhouette and visible details. The selected model provides the measurements. Review fabric, back, closure, and construction choices before saving. Design fields include neckline, straps, back styles, pant cuts and rise, structured bodices and corsets, and compatible closures.
 
 ### Posing and cloth contact
 
@@ -148,7 +159,7 @@ The browser projects bodice and skirt points outside cross-sections of the posed
 
 Use **Reanalyze photo** on an attached garment reference to update the suggested features. Confirm the straps and **Hem shape** in the design fields. The fairy hem has an editable high-to-low drop. Set the drop from your design or fitting sample. Work orders and the fitting preview label recorded dimensions on drawings, with reference marks for recognizable photo features.
 
-In **Fit and revise**, open **Shoulders and sleeves** to choose a shoulder construction, set the finished width and placement, and add cap, short, elbow, long, puff or bell sleeves to integrated shoulders. For a strapless garment, select **Strapless**. These changes carry into the saved revision and the work-order figures.
+In **Fit**, open **Shoulders and sleeves** to choose a shoulder construction, set the finished width and placement, and add cap, short, elbow, long, puff or bell sleeves to integrated shoulders. For a strapless garment, select **Strapless**. These changes carry into the saved revision and the work-order figures.
 
 For dresses and skirts, **Seated fit** adjusts upper-hip circumference, back seat depth, front lap room, knee room and extra center-back length. View **Sitting** to use **Add sitting ease**. Confirm those changes on a seated fitting sample before cutting the final fabric.
 

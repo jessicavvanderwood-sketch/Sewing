@@ -183,7 +183,35 @@ const drape = (() => {
      const patch=nodes.filter(n=>!n.pin&&distance(n,chosen)<.095).map(n=>({n,w:Math.exp(-380*distance(n,chosen)**2)}));
      return {patch,dx:0,dy:0,chosen};
    }
-   return {nodes,links,step,project,grip,top,bottom};
+   // Carry displacement and velocity through a camera change. The camera-space
+   // weld can change node counts, so match rest positions instead of indices.
+   function inherit(previous,from,to){
+     const c=Math.cos(to.angle-from.angle),s=Math.sin(to.angle-from.angle);
+     const a=Math.cos(from.tilt),b=Math.sin(from.tilt),u=Math.cos(to.tilt),v=Math.sin(to.tilt);
+     function rotate(x,y,z){
+       const h=y*a+z*b,d=z*a-y*b,k=x*s+d*c;
+       return [x*c-d*s,h*u-k*v,h*v+k*u];
+     }
+     const index=new Map(),key=(x,y,z)=>Math.round(x*50)*1e6+Math.round(y*50)*1000+Math.round(z*50);
+     for(const n of previous.nodes){
+       const point=rotate(n.X,n.Y,n.Z),id=key(...point);
+       if(!index.has(id))index.set(id,[]);
+       index.get(id).push({n,point});
+     }
+     for(const t of nodes){
+       if(t.pin)continue;
+       let best=.00045,src;
+       for(const {n,point:[x,y,z]} of index.get(key(t.X,t.Y,t.Z))||[]){
+         const d=(x-t.X)**2+(y-t.Y)**2+(z-t.Z)**2;
+         if(d<best){best=d;src=n}
+       }
+       if(!src)continue;
+       const [x,y,z]=rotate(src.x-src.X,src.y-src.Y,src.z-src.Z);
+       const [dx,dy,dz]=rotate(src.px-src.X,src.py-src.Y,src.pz-src.Z);
+       Object.assign(t,{x:t.X+x,y:t.Y+y,z:t.Z+z,px:t.X+dx,py:t.Y+dy,pz:t.Z+dz});
+     }
+   }
+   return {nodes,links,step,project,grip,inherit,top,bottom};
  }
  return {build,cm};
 })();

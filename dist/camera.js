@@ -47,6 +47,28 @@ const modelCamera = (() => {
     }
   }
 
+  // Combine repeated observations in fractions of standing height. Never
+  // infer circumference or replace a tape measurement from these widths.
+  function stable(samples){
+    if(samples.length<2)throw Error('Hold still for a clear scan. Try again.');
+    const person=samples[0].person;
+    if(samples.some(s=>s.person!==person))throw Error('Detection changed during capture. Retake this view.');
+    const values=samples[0].values.map((_,i)=>{
+      const band=samples.map(s=>s.values[i]).sort((a,b)=>a-b);
+      if(band.some(x=>!Number.isFinite(x)||x<=0||x>.65))throw Error('Incomplete outline. Check the background and framing.');
+      if(i>=3&&band.at(-1)-band[0]>.04)throw Error('The outline moved. Hold still with your arms clear of your waist.');
+      return band[Math.floor(band.length/2)];
+    });
+    return {values,person};
+  }
+  function pairIssue(capture){
+    if(!capture.front||!capture.side)return '';
+    if(capture.front.every((v,i)=>Math.abs(v-capture.side[i])<.005))
+      return 'These views look identical. Turn a quarter turn and retake the side.';
+    if(capture.personViews.front!==capture.personViews.side)
+      return 'Use the same detection method for both views. Retake the backup capture.';
+    return '';
+  }
   function setup(root,initialCapture,update) {
     const video=root.querySelector('video');
     const frame=root.querySelector('[data-camera-frame]');
@@ -57,6 +79,9 @@ const modelCamera = (() => {
     const side=root.querySelector('[data-camera-side]');
     const stop=root.querySelector('[data-camera-stop]');
     const clear=root.querySelector('[data-camera-clear]');
+    const delay=root.querySelector('[data-countdown]');
+    const summary=root.querySelector('[data-scan-summary]');
+    const form=root.closest('form');
     let stream;
     let request=0;
     let starting=false;
@@ -91,8 +116,12 @@ const modelCamera = (() => {
       clear.disabled=processing||(!capture.front&&!capture.side);
       front.textContent=capture.front?'Retake front':'Capture front';
       side.textContent=capture.side?'Retake side':'Capture side';
+      const count=Number(!!capture.front)+Number(!!capture.side);
+      summary.textContent=count+' / 2 views'+(count===2?' · '+(capture.personViews?.front&&capture.personViews?.side?'Person detection':'Backup outline')+' · '+(form.elements.height.value?'Height entered':'Using estimated height'):'');
+      root.dataset.pending=String(processing||count===1);
       drawGuide();
     }
+    form.elements.height.addEventListener('input',render);
     function updateOutline() {
       update(capture.front&&capture.side?capture:null);
     }
@@ -136,7 +165,7 @@ const modelCamera = (() => {
       status.textContent='Waiting for camera access…';
       render();
       try {
-        const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:960},height:{ideal:720}},audio:false});
+        const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1440},height:{ideal:1080}},audio:false});
         if (!isCurrent(attempt)) {
           next.getTracks().forEach(track=>track.stop());
           return;
@@ -166,12 +195,29 @@ const modelCamera = (() => {
       status.textContent=`Finding the ${key} outline…`;
       render();
       try {
-        const {values,person}=await readFrame(video,key,center);
+        for(let i=Number(delay.value);i>0;i--){
+          status.textContent='Hold the '+key+' pose · '+i;
+          await new Promise(resolve=>setTimeout(resolve,1000));
+          if(!isCurrent(attempt))return;
+        }
+        status.textContent='Hold still · checking three frames…';
+        const samples=[];
+        for(let i=0;i<3;i++){
+          if(i)await new Promise(resolve=>setTimeout(resolve,100));
+          if(!isCurrent(attempt))return;
+          samples.push(await readFrame(video,key,center));
+        }
+        const {values,person}=stable(samples);
         if (!isCurrent(attempt)) return;
-        capture={...capture,[key]:values,personViews:{...capture.personViews,[key]:person}};
+        const candidate={...capture,[key]:values,personViews:{...capture.personViews,[key]:person}};
+        const issue=pairIssue(candidate);
+        if(issue)throw Error(issue);
+        capture=candidate;
         status.textContent=capture.front&&capture.side?'Both views captured. The shape will be saved with your measurements.':
           key==='front'?'Front captured. Turn sideways and capture the side.':'Side captured. Face the camera and capture the front.';
+        if(!person)status.textContent+=' Using a background outline. Check the preview carefully.';
         updateOutline();
+        if(capture.front&&capture.side)release();
       } catch (error) {
         if (isCurrent(attempt)) status.textContent=error.message+(capture[key]?' The previous view was kept.':'');
       } finally {
@@ -207,11 +253,11 @@ const modelCamera = (() => {
     const levels=[-.90,-.79,-.75,-.63,-.45,-.25,-.04,.16,.30];
     const sections=levels.map((y,i)=>[y,scale(capture.front[i],frontReference[i]),scale(capture.side[i],sideReference[i])]);
     return base.map(([y,w,d])=>{
-      const hi=Math.max(1,sections.findIndex(row=>row[0]>=y));
+      const hi=y>=levels.at(-1)?levels.length-1:Math.max(1,sections.findIndex(row=>row[0]>=y));
       const [a,b]=sections.slice(hi-1,hi+1);
-      const t=(y-a[0])/(b[0]-a[0]);
+      const t=Math.max(0,Math.min(1,(y-a[0])/(b[0]-a[0])));
       return [y,w*(a[1]+(b[1]-a[1])*t),d*(a[2]+(b[2]-a[2])*t)];
     });
   }
-  return {measureFrame,setup,rings};
+  return {measureFrame,setup,rings,stable,pairIssue};
 })();

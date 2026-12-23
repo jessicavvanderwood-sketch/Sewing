@@ -1,10 +1,10 @@
 const cachePrefix = 'jessicas-sewing-';
-const cacheName = cachePrefix + 'v47';
+const cacheName = cachePrefix + 'v48';
 const cameraCacheName = cachePrefix + 'camera-v1';
 const cameraAssets = new URL('./vendor/mediapipe/', self.registration.scope).pathname;
-const files = ['./portraits.js?v=47','./drape.js?v=47','./studio.js?v=47','./atelier.css?v=47','./', './index.html', './style.css?v=47', './app.js?v=47', './cloth-contact.js?v=47', './fitting-render.js?v=47', './atelier.jpg',
+const files = ['./workspace.js?v=48','./workspace.css?v=48','./portraits.js?v=48','./drape.js?v=48','./studio.js?v=48','./atelier.css?v=48','./', './index.html', './style.css?v=48', './app.js?v=48', './cloth-contact.js?v=48', './fitting-render.js?v=48', './atelier.jpg',
   './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './fabric.js?v=47', './handles.js?v=47', './catalog.js?v=47', './vanderwood-wordmark.webp', './units.js?v=47', './material-layout.js?v=47', './material-patterns.js?v=47', './material-estimate.js?v=47', './material-order.js?v=47', './work-dimensions.js?v=47', './work-recipe.js?v=47', './work-figures.js?v=47', './visuals.js?v=47', './fit.js?v=47', './fasteners.js?v=47', './design.js?v=47', './photo.js?v=47', './model-person.js?v=47', './model-outline.js?v=47', './camera.js?v=47', './models.js?v=47', './human-mesh.js?v=47', './human-preview.js?v=47', './brother-cp2160f.jpg',
+  './fabric.js?v=48', './handles.js?v=48', './catalog.js?v=48', './vanderwood-wordmark.webp', './units.js?v=48', './material-layout.js?v=48', './material-patterns.js?v=48', './material-estimate.js?v=48', './material-order.js?v=48', './work-dimensions.js?v=48', './work-recipe.js?v=48', './work-figures.js?v=48', './visuals.js?v=48', './fit.js?v=48', './fasteners.js?v=48', './design.js?v=48', './photo.js?v=48', './model-person.js?v=48', './model-outline.js?v=48', './camera.js?v=48', './models.js?v=48', './human-mesh.js?v=48', './human-preview.js?v=48', './brother-cp2160f.jpg',
   ...Array.from({length:12},(_,index)=>'./tools/tool-'+index+'.jpg')];
 
 self.addEventListener('install', event => {

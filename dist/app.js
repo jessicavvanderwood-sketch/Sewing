@@ -84,8 +84,7 @@ const modal = document.querySelector('#modal');
 const previewDialog = document.querySelector('#garment-preview-dialog');
 const notice = document.querySelector('#notice');
 studioUnits.watch(document.querySelector('#length-units'),view,modal,previewDialog);
-const titles = {drape:'Drape studio',overview:'Overview',design:'New custom piece',brand:'Brand Kit',library:'Pattern Library',fabrics:'Fabric Library',orders:'Work Orders',fitting:'Fit and revise garment',models:'Model Library',basics:'Sewing Basics'};
-const features = [['drape','≈','Pull a hem, change the grain or see how a dress moves in the wind.'],['design','✧','Create an original garment or start from a reference photo.'],['library','▤','Browse patterns, try on garments in 3D, and revisit saved revisions.']];
+const titles = {drape:'Drape studio',overview:'Home',design:'Design',brand:'Settings',library:'Patterns',fabrics:'Fabrics',orders:'Orders',fitting:'Fit',models:'Models',basics:'Sewing Basics'};
 const escape = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const allPatterns = () => [...patterns, ...state.custom];
 const getPattern = id => allPatterns().find(pattern => pattern.id === id);
@@ -170,7 +169,7 @@ function moveArchive(key,ids,restoring) {
   state.archive[key] = restoring
     ? state.archive[key].filter(item=>!matches.has(item))
     : [...new Set([...state.archive[key],...ids])];
-  save(restoring?'Restored to library':'Moved to archive');
+  save(restoring?'Restored to library':'Moved to archive');workspace.undoArchive(key,ids,restoring);
 }
 function archiveItem(key,id) {
   moveArchive(key,[id],isArchived(key,id));
@@ -291,22 +290,33 @@ function notify(message) {
 }
 function orderTable(orders) {
   if (!orders.length) return '<div class="card empty"><p>Your work orders will appear here.</p></div>';
-  return `<div class="card table"><table><thead><tr><th scope="col">Work order</th><th scope="col">Pattern</th><th scope="col">Due date</th><th scope="col">Status</th><th scope="col">Progress</th><th scope="col"><span class="muted">Details</span></th></tr></thead><tbody>${orders.map(order => {
+  return `<div class="card table"><table><thead><tr><th scope="col">Work order</th><th scope="col">Pattern</th><th scope="col">Due date</th><th scope="col">Status</th><th scope="col">Progress</th></tr></thead><tbody>${orders.map(order => {
     const pattern = getOrderPattern(order);
     const done = order.done.length;
     const total = pattern.steps.length;
     const status = done === total ? 'Complete' : done ? 'In progress' : 'Queued';
-    return `<tr><td><strong>${escape(order.title)}</strong><br><span class="muted">${order.id}</span></td><td>${escape(pattern.name)}</td><td>${order.due ? new Date(order.due+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : '—'}</td><td><span class="badge ${done === total ? 'done' : ''}">${status}</span></td><td>${done} / ${total} steps</td><td><button class="secondary" data-action="order" data-id="${order.id}">Open</button></td></tr>`;
+    return `<tr><td><button class="link" data-action="order" data-id="${order.id}">${escape(order.title)}</button><br><span class="muted">${order.id}</span></td><td>${escape(pattern.name)}</td><td>${order.due ? new Date(order.due+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}) : '—'}</td><td><span class="badge ${done === total ? 'done' : ''}">${status}</span></td><td>${done} / ${total} steps</td></tr>`;
   }).join('')}</tbody></table></div>`;
 }
 function overview() {
   const activeOrders=state.orders.filter(order=>!isArchived('orders',order.id));
   const complete = activeOrders.filter(o => o.done.length === getOrderPattern(o).steps.length).length;
   const stats = [['▤',new Set(activeChoices(allPatterns(),'patterns').map(p=>p.family||p.id)).size,'Library styles'],['▣',activeOrders.length-complete,'Open work orders'],['✓',complete,'Completed orders']];
-  view.innerHTML = `<section class="hero"><div><div class="eyebrow">Vanderwood &nbsp; / &nbsp; Atelier</div><h1>Jessica’s <em>studio</em></h1><p>Cut a new silhouette, test its drape, or pick up your latest piece.</p><a class="button" href="#drape">Open drape studio &nbsp; ↗</a><a class="hero-link" href="#library">Browse patterns</a></div></section>
-    <div class="stats">${stats.map(([icon,count,label])=>`<div class="stat"><span class="icon" aria-hidden="true">${icon}</span><div><b>${count}</b><span>${label}</span></div></div>`).join('')}</div>
-    <section><div class="section-head"><h2>Studio tools</h2></div><div class="features">${features.map(([key,icon,description])=>`<a class="card feature" href="#${key}"><span class="icon" aria-hidden="true">${icon}</span><h3>${titles[key]}</h3><p>${description}</p></a>`).join('')}</div></section>
-    <section class="section"><div class="section-head"><h2>Recent work orders</h2><a href="#orders">View all</a></div>${orderTable(activeOrders.slice(0,4))}</section>`;
+  const recent=activeOrders.filter(o=>orderStatus(o)!=='Complete').sort((a,b)=>(b.updated||0)-(a.updated||0));
+  const next=recent[0];
+  const project=workspace.data.active==='design'?designDraft.name||'Untitled design':getPattern(workspace.data.pattern)?.name;
+  view.innerHTML=`<section class="hero"><div><div class="eyebrow">Vanderwood &nbsp; / &nbsp; Atelier</div><h1>Jessica’s <em>studio</em></h1>
+    <p>${project?'Last project · '+escape(project):'Sketch a design or start with a pattern.'}</p>
+    ${project?'<a class="button" href="#studio">Continue project ↗</a>':'<a class="button" href="#library">Choose pattern</a>'}
+    <button class="hero-link" data-action="fresh">＋ New design</button></div></section>
+    ${next?`<div class="continue card"><div><small>UP NEXT · ${escape(next.title)}</small><p>${escape(getOrderPattern(next).steps.find((_,i)=>!next.done.includes(i)))}</p></div><button data-action="resume" data-id="${next.id}">Continue sewing</button></div>`:''}
+    <div class="stats">${stats.map(([icon,count,label],i)=>`<a href="#${i?'orders':'library'}" class="stat" data-stat="${i}"><span class="icon">${icon}</span><div><b>${count}</b><span>${label}</span></div></a>`).join('')}</div>
+    <section class="section"><div class="section-head"><h2>In the sewing room</h2><a href="#orders">View all</a></div>${orderTable(recent.slice(0,4))}</section>`;
+  for(const a of view.querySelectorAll('[data-stat]'))a.onclick=()=>{
+    const n=+a.dataset.stat;
+    if(!n){showArchivedPatterns=false;workspace.data.lists.pattern={}}
+    else{showArchivedOrders=false;Object.assign(orderFilters,{query:'',kind:'',status:n===1?'Open':'Complete'})}
+  };
 }
 function brand() {
   const b = state.brand;
@@ -360,7 +370,7 @@ function brand() {
   });
 }
 function materialLibrary() {
-  view.innerHTML=heading('Fabric Library','Browse fabric presets or upload a swatch to use in your designs.')+
+  view.innerHTML=heading('Fabrics','Select a swatch to apply it to your current look.')+
     `<div class="toolbar"><label class="field">Search fabrics<input id="fabric-search" type="search" placeholder="Search by fabric name"></label>
     <label class="field">Category<select id="fabric-category"><option value="">All fabrics</option>${Object.keys(fabricFit.materialGroups).map(key=>option(key,key)).join('')}</select></label>
     <button class="secondary" data-action="fabric-archive-toggle">${showArchivedFabrics?'Show active':'Show archive'}</button><button data-action="upload-fabric">＋ Add fabric</button></div>
@@ -370,24 +380,25 @@ function materialLibrary() {
   function drawResults() {
     const query=search.value.trim().toLowerCase();
     const matches=allFabrics().filter(item=>isArchived('fabrics',item.name)===showArchivedFabrics &&
-      (!category.value||item.category===category.value) && (item.name+' '+item.category).toLowerCase().includes(query));
+      (!category.value||item.category===category.value) && item.name.toLowerCase().includes(query));
     document.querySelector('#fabric-count').textContent=`${matches.length} fabrics`;
-    results.innerHTML=matches.map(item=>`<article class="card pattern">
-      <div class="fabric-swatch" data-weave="${fabricFit.weave(item.name,item.category)}">${item.photo?`<img src="${escape(item.photo)}" alt="${escape(item.name)} uploaded swatch" loading="lazy">`:''}</div>
-      <div class="pattern-body"><span class="badge">${escape(item.category)}</span><h3 class="tight">${escape(item.name)}</h3>
-      <p>${item.gsm} g/m² · ${Math.round(item.cross*1000)/10}% crosswise · ${Math.round(item.length*1000)/10}% lengthwise</p>
-      <div class="actions">${showArchivedFabrics?'':`<button data-action="fit-fabric" data-id="${escape(item.name)}">Fit a garment</button><button class="secondary" data-action="drape-fabric" data-id="${escape(item.name)}">Simulate drape</button>`}
-      <button class="secondary" data-action="archive-fabric" data-id="${escape(item.name)}">${showArchivedFabrics?'Restore':'Archive'}</button></div></div></article>`).join('') || '<p>No fabrics match your search.</p>';
+    results.innerHTML=matches.map(item=>`<article class="card swatch">
+      <button class="swatch-choice" data-action="${showArchivedFabrics?'archive-fabric':'apply-fabric'}" data-id="${escape(item.name)}">
+      <span class="fabric-swatch" data-weave="${fabricFit.weave(item.name,item.category)}">${item.photo?`<img src="${escape(item.photo)}" alt="" loading="lazy">`:''}</span>
+      <strong>${showArchivedFabrics?'Restore · ':''}${escape(item.name)}</strong><small>${item.gsm} g/m² · ${stretchPercent(item.cross)}% stretch</small></button>
+      <button class="more link" aria-label="Details for ${escape(item.name)}" data-action="fabric-info" data-id="${escape(item.name)}">•••</button></article>`).join('')||'<p>No matching fabrics.</p>';
+    workspace.remember('fabric');
   }
   search.addEventListener('input',drawResults);
   category.addEventListener('change',drawResults);
+  workspace.filters('fabric',drawResults);
   drawResults();
 }
 
 function uploadFabric() {
   showDialog('Add fabric',`<form id="fabric-form">
     <section class="swatch-capture" aria-labelledby="swatch-title">
-      <strong id="swatch-title">Swatch photo</strong>
+      <strong id="swatch-title">Swatch photo · optional</strong>
       <p>Lay the fabric flat in even light and fill the square with texture.</p>
       <div class="swatch-frame" hidden>
         <video muted playsinline autoplay hidden aria-label="Live fabric camera"></video>
@@ -432,6 +443,7 @@ function uploadFabric() {
   const settings=form.querySelector('#swatch-settings');
   const error=form.querySelector('[role=alert]');
   const saveButton=form.querySelector('[type=submit]');
+  if(view.querySelector('.fitting-viewer'))saveButton.textContent='Save and apply';
   let photo='';
   let stream;
   let generation=0;
@@ -576,7 +588,7 @@ function uploadFabric() {
     if (!name || allFabrics().some(item=>item.name.toLowerCase()===name.toLowerCase())) {
       error.textContent='Enter a unique fabric name.';return;
     }
-    if (!photo) {error.textContent='Take or choose a swatch photo before saving.';return;}
+
     const cross=Number(data.get('cross'))/100;
     state.fabrics.unshift({name,photo,category:data.get('category'),gsm:Number(data.get('gsm')),
       cross,length:Number(data.get('length'))/100,bend:Number(data.get('bend')),power:cross>.14?1.58:1.2});
@@ -585,7 +597,7 @@ function uploadFabric() {
     save('Fabric swatch saved');
     modal.close();
     showArchivedFabrics=false;
-    materialLibrary();
+    if(!workspace.applyInline('fabric',name)) render();
   });
 }
 function previewTrigger(pattern,art,attributes='',label='Preview in 3D') {
@@ -593,13 +605,13 @@ function previewTrigger(pattern,art,attributes='',label='Preview in 3D') {
     aria-label="${escape(label+' · '+pattern.name)}">${art}<span class="garment-preview-label">${escape(label)}</span></button>`;
 }
 function library() {
-  view.innerHTML = heading('Pattern Library','Click a garment to preview it on a model, browse construction guides, or start a new design.') + `<div class="toolbar"><label class="field">Search patterns<input id="pattern-search" type="search" placeholder="Search by style or cut"></label><label class="field">Garment type<select id="pattern-filter"><option value="">All garments</option>${[...new Set(patterns.map(p=>p.type))].map(type=>option(type,type)).join('')}</select></label><label class="field">Collection<select id="pattern-category"><option value="">All collections</option></select></label><button class="secondary" data-action="toggle-pattern-archive">${showArchivedPatterns?'Show active':'Show archive'}</button><a class="button" href="#design">＋ New custom piece</a><button class="secondary" data-action="add-pattern">Add existing pattern</button></div><p class="muted tight" id="pattern-count"></p><div class="patterns" id="patterns"></div><button class="secondary tight" id="more-patterns" hidden>Show more garments</button>`;
+  view.innerHTML = heading('Patterns','Open a style to try it on or read its guide.') + `<div class="toolbar"><label class="field">Search patterns<input id="pattern-search" type="search" placeholder="Search by style or cut"></label><label class="field">Garment type<select id="pattern-filter"><option value="">All garments</option>${[...new Set(patterns.map(p=>p.type))].map(type=>option(type,type)).join('')}</select></label><label class="field">Collection<select id="pattern-category"><option value="">All collections</option></select></label><button class="secondary" data-action="toggle-pattern-archive">${showArchivedPatterns?'Show active':'Show archive'}</button><button data-action="fresh">＋ New design</button><button class="secondary" data-action="add-pattern">Add pattern guide</button></div><p class="muted tight" id="pattern-count"></p><div class="patterns" id="patterns"></div><button class="secondary tight" id="more-patterns" hidden>Show more garments</button>`;
   const search = document.querySelector('#pattern-search');
   const filter = document.querySelector('#pattern-filter');
   const container = document.querySelector('#patterns');
   const category = document.querySelector('#pattern-category');
   const more = document.querySelector('#more-patterns');
-  let limit=24;
+  let limit=workspace.data.lists.pattern?.limit||24;
   function results() {
     const query = search.value.trim().toLowerCase();
     const latest = new Map();
@@ -613,10 +625,17 @@ function library() {
       .sort((a,b)=>Number(state.custom.includes(b))-Number(state.custom.includes(a)));
     document.querySelector('#pattern-count').textContent=`${matches.length} garments`;
     more.hidden=matches.length<=limit;
+    workspace.remember('pattern',limit);
     container.innerHTML = matches.length ? matches.slice(0,limit).map(p=>{
       const art=canTryOn(p)?previewTrigger(p,`<canvas width="360" height="155" data-pattern="${escape(p.id)}" aria-hidden="true"></canvas>`)
         :`<span class="pattern-source">${escape(p.external.publisher)}<small>Free pattern</small></span>`;
-      return `<article class="card pattern"><div class="pattern-art">${art}</div><div class="pattern-body"><span class="badge">${escape(p.type)} · ${escape(patternCategory(p))}</span><h3 class="tight">${escape(p.name)}</h3><p>${escape(p.cut)} · ${p.revision?'Revision '+p.revision:escape(p.level)}</p><div class="actions"><button class="secondary" data-action="pattern" data-id="${escape(p.id)}">${p.family?'View guide and revisions':'View construction guide'}</button>${canTryOn(p)&&!p.external?`<button class="secondary" data-action="fit" data-id="${escape(p.id)}">Fit and revise</button>`:''}</div></div></article>`;
+      return `<article class="card pattern"><div class="pattern-art">${art}</div><div class="pattern-body">
+        <span class="badge">${escape(p.type)} · ${escape(patternCategory(p))}</span>
+        <h3><button class="title-link" data-action="${canTryOn(p)?'preview-garment':'pattern'}" data-id="${escape(p.id)}">${escape(p.name)}</button></h3>
+        <p>${escape(p.cut)} · ${p.revision?'Revision '+p.revision:escape(p.level)}${canTryOn(p)?'':' · Guide only'}</p>
+        <div class="actions"><button class="secondary" data-action="pattern" data-id="${escape(p.id)}">${p.family?'Guide & revisions':'Guide'}</button>
+        ${canTryOn(p)&&!p.external?`<button class="secondary" data-action="fit" data-id="${escape(p.id)}">Fit</button>`:''}
+        <button data-action="${showArchivedPatterns?'archive-pattern':'new'}" data-id="${escape(p.id)}">${showArchivedPatterns?'Restore':'Create order'}</button></div></div></article>`;
     }).join('') : '<p>No styles match your search.</p>';
     for (const canvas of container.querySelectorAll('canvas')) {
       const item=getPattern(canvas.dataset.pattern);
@@ -629,6 +648,7 @@ function library() {
   filter.addEventListener('change',filterResults);
   category.addEventListener('change',filterResults);
   more.addEventListener('click',()=>{limit+=24;results();});
+  workspace.filters('pattern',filterResults);
   results();
 }
 let showArchivedOrders=false;
@@ -676,8 +696,8 @@ function orders() {
   view.innerHTML=heading('Work Orders','Find construction and alteration jobs, review the garment, and track each step.')+
   `<div class="toolbar"><label class="field">Search work orders<input type="search" id="order-search" value="${escape(orderFilters.query)}" placeholder="Title, garment, number or notes"></label>
     <label class="field">Order type<select id="order-kind"><option value="">All types</option>${['Construction','Tailoring'].map(kind=>option(kind,kind,orderFilters.kind)).join('')}</select></label>
-    <label class="field">Status<select id="order-status"><option value="">All statuses</option>${['Queued','In progress','Complete'].map(status=>option(status,status,orderFilters.status)).join('')}</select></label>
-    <button class="secondary" data-action="order-archive-toggle">${showArchivedOrders?'Show active':'Show archive'}</button></div>
+    <label class="field">Status<select id="order-status"><option value="">All statuses</option>${['Open','Queued','In progress','Complete'].map(status=>option(status,status,orderFilters.status)).join('')}</select></label>
+    <button class="secondary" data-action="order-archive-toggle">${showArchivedOrders?'Show active':'Show archive'}</button><button data-action="new">＋ Blank order</button></div>
     <p class="muted tight" id="order-count"></p><div id="order-results" class="wo-grid"></div>`;
   const search=view.querySelector('#order-search');
   const kind=view.querySelector('#order-kind');
@@ -687,14 +707,13 @@ function orders() {
     Object.assign(orderFilters,{query:search.value,kind:kind.value,status:status.value});
     const query=search.value.trim().toLowerCase();
     const matches=state.orders.filter(order=>isArchived('orders',order.id)===showArchivedOrders &&
-      (!kind.value||kind.value===orderKind(order)) && (!status.value||status.value===orderStatus(order)) &&
+      (!kind.value||kind.value===orderKind(order)) && (!status.value||status.value===orderStatus(order)||status.value==='Open'&&orderStatus(order)!=='Complete') &&
       [order.title,order.id,order.notes,getOrderPattern(order).name,getPattern(order.pattern)?.type].join(' ').toLowerCase().includes(query));
     view.querySelector('#order-count').textContent=`${matches.length} ${showArchivedOrders?'archived':'active'} work orders`;
     results.innerHTML=matches.map(order=>`<article class="card wo-card">${orderPreview(order)}<div class="wo-card-body">
       <div class="wo-tags"><span class="badge">${orderKind(order)}</span><span class="badge ${orderStatus(order)==='Complete'?'done':''}">${orderStatus(order)}</span></div>
-      <h3>${escape(order.title)}</h3><p>${order.id} · ${order.done.length}/${getOrderPattern(order).steps.length} steps${order.due?' · Due '+escape(order.due):''}</p>
-      <div class="actions"><button data-action="order" data-id="${order.id}">Open work order</button>
-      <button class="secondary" data-action="archive-order" data-id="${order.id}">${showArchivedOrders?'Restore':'Archive'}</button></div></div></article>`).join('') || '<p>No work orders match this view.</p>';
+      <h3><button class="title-link" data-action="order" data-id="${order.id}">${escape(order.title)}</button></h3><p>${order.id} · ${order.done.length}/${getOrderPattern(order).steps.length} steps${order.due?' · Due '+escape(order.due):''}</p>
+      <div class="actions">${showArchivedOrders?`<button data-action="archive-order" data-id="${order.id}">Restore</button>`:orderStatus(order)==='Complete'?'':`<button data-action="resume" data-id="${order.id}">Continue sewing</button>`}</div></div></article>`).join('') || '<p>No work orders match this view.</p>';
     drawOrderPreviews(results);
   }
   search.addEventListener('input',filter);
@@ -720,18 +739,18 @@ previewDialog.addEventListener('close',()=>{
   previewCleanup=undefined;
   previewDialog.replaceChildren();
 });
-function showGarmentPreview(pattern,{size,modelId}={}) {
+function showGarmentPreview(pattern,{size,modelId,order,frame}={}) {
   if (!pattern || !canTryOn(pattern)) return;
   previewCleanup?.();
-  const originalBody=garmentReference(pattern,modelId);
-  const originalSize=garmentFit.normalizeSize(size);
+  const originalBody=garmentReference(pattern,modelId||workspace.defaultModel());
   const originalModel=originalBody.id;
-  const startModel=modelId || originalModel;
+  const originalSize=garmentFit.normalizeSize(size??pattern.look?.size);
+  const startModel=modelId || pattern.fit?.modelId || pattern.design?.fitModelId || workspace.defaultModel();
   const garmentType=pattern.design?.model || basePattern(pattern).id;
   const materialName=/denim/i.test(pattern.fabric)?'Rigid denim':garmentType==='trousers'?'Medium-weight twill':'Cotton poplin';
   const fabric={fabricName:materialName,material:fitFabricValues(materialName),...patternPreviewFabric(pattern)};
   previewDialog.innerHTML=`<div class="dialog-head"><div><h2 id="preview-title">${escape(pattern.name)}</h2>
-      <p class="preview-caption">View only${pattern.revision?' · Revision '+escape(pattern.revision):''}</p></div>
+      <p class="preview-caption">${order?'Order snapshot · '+escape(frame):'Try on'} · Temporary changes${pattern.revision?' · Revision '+escape(pattern.revision):''}</p></div>
     <button class="secondary close" type="button" data-action="close-garment-preview" aria-label="Close 3D preview">×</button></div>
     <div class="preview-layout"><section class="panel viewer preview-stage" aria-label="Garment model">
       <canvas id="preview-canvas" tabindex="0" role="img" aria-label="3D garment preview. Drag or use the arrow keys to rotate and tilt."></canvas>
@@ -746,7 +765,8 @@ function showGarmentPreview(pattern,{size,modelId}={}) {
         </div>
       </div>
     </section><section class="preview-settings" aria-label="Try-on controls">
-      <button type="button" id="go-drape">Pull cloth & test wind ↗</button><div class="preview-fit-fields">
+      <div class="actions preview-links">${order?'':'<button class="secondary" data-action="pattern" data-id="'+escape(pattern.id)+'">Guide</button>'}
+    ${!pattern.external?'<button id="edit-preview">'+(order?'Edit a copy':'Fit in Studio')+'</button>':''}</div><div class="preview-fit-fields">
         <label class="field">3D model<select id="preview-model">${modelOptions(startModel)}</select></label>
         <label class="field">Garment size<select id="preview-size" aria-describedby="preview-size-note">${garmentFit.sizes.map(value=>option(value,value===garmentFit.baseSize?'M · Saved fit':value,originalSize)).join('')}</select></label>
         <p id="preview-size-note" class="muted">${pattern.external?'Approximate publisher style and sizing. ':''}Sizes are relative to this garment’s base fit. Changing the model keeps the selected garment size.</p>
@@ -757,10 +777,6 @@ function showGarmentPreview(pattern,{size,modelId}={}) {
     </section></div>`;
   const canvas=previewDialog.querySelector('#preview-canvas');
   const modelField=previewDialog.querySelector('#preview-model');
-  previewDialog.querySelector('#go-drape').onclick=()=>{
-    previewDialog.close();if(modal.open)modal.close();
-    atelier.open({pattern:pattern.id,model:modelField.value,size:sizeField.value,fabric:fabric.fabricName});
-  };
   const sizeField=previewDialog.querySelector('#preview-size');
   const rotationField=previewDialog.querySelector('#preview-rotation');
   const tiltField=previewDialog.querySelector('#preview-tilt');
@@ -852,12 +868,27 @@ function showGarmentPreview(pattern,{size,modelId}={}) {
     event.preventDefault();
     rotate(angle+(yaw[event.key]||0),pitch+(tilt[event.key]||0));
   });
+  const temp={...pattern.look};
+  const dispose=atelier.mount(canvas,{prefix:'preview',draw,rotate,model:modelField,preview:true,preferences:temp});
+  const edit=previewDialog.querySelector('#edit-preview');
+  if(edit)edit.onclick=()=>{
+    previewDialog.close();
+    const source=order?workspace.copySnapshot(pattern):pattern;
+    workspace.adopt(source,modelField.value,sizeField.value,angle,pitch,temp,document.querySelector('#preview-pose').value);
+  };
+  workspace.picker(modelField,'model');
   previewCleanup=()=>{
+    dispose();
     observer.disconnect();
     analysis.cleanup();
   };
   if (!previewDialog.open) previewDialog.showModal();
   selectSize();
+  if(pattern.look?.angle!=null)rotate(pattern.look.angle*180/Math.PI,(pattern.look.pitch||0)*180/Math.PI);
+  if(pattern.look?.pose){
+    const pose=previewDialog.querySelector('#preview-pose');
+    pose.value=pattern.look.pose;pose.dispatchEvent(new Event('change'));
+  }
   observer.observe(canvas);
 }
 const referenceLinks=pattern=>pattern?.external?`<div class="actions tight"><a href="${escape(pattern.external.url)}" target="_blank" rel="noopener" class="button">Open free pattern at ${escape(pattern.external.publisher)}</a>${pattern.external.sewing?`<a href="${escape(pattern.external.sewing)}" target="_blank" rel="noopener" class="button secondary">Publisher sewing instructions</a>`:''}<a href="${escape(pattern.external.terms)}" target="_blank" rel="noopener" class="button secondary">Publisher terms</a></div>`:'';
@@ -865,7 +896,12 @@ function patternDetails(pattern) {
   const revisions = pattern.family ? allPatterns().filter(p=>p.family===pattern.family && isArchived('patterns',p.id)===isArchived('patterns',pattern.id)).sort((a,b)=>b.revision-a.revision) : [];
   const revisionPicker = revisions.length ? `<label class="field">Revision<select id="revision-picker">${revisions.map(p=>option(p.id,'Revision '+p.revision,p.id===pattern.id?p.id:null)).join('')}</select></label>` : '';
   const preview=canTryOn(pattern)?`<button type="button" class="secondary" data-action="preview-garment" data-id="${escape(pattern.id)}">Preview in 3D</button>`:'';
-  showDialog(pattern.name,`${revisionPicker}${preview}${referenceLinks(pattern)}${pattern.reference?.startsWith('data:image/jpeg;base64,')?`<figure class="design-reference"><img src="${escape(pattern.reference)}" alt="Uploaded garment reference"><figcaption>Reference photo</figcaption></figure>`:''}<p class="tight">${escape(pattern.cut)} · ${escape(pattern.level)}</p><p class="tight"><strong>Suggested fabric</strong> ${escape(pattern.fabric)}</p><p class="tight"><strong>Tools and notions</strong> ${escape(pattern.tools)}</p>${sewingVisuals.tools(pattern.tools)}${sewingVisuals.steps(pattern.steps, pattern.visuals || sewingVisuals.patterns[pattern.id])}<div class="actions"><button data-action="new" data-id="${escape(pattern.id)}">${pattern.revision?'Make this revision again':'Create work order'}</button>${canTryOn(pattern)&&!pattern.external?`<button class="secondary" data-action="fit" data-id="${escape(pattern.id)}">Fit and revise</button>`:''}${pattern.design && !pattern.external?`<button class="secondary" data-action="copy-design" data-id="${escape(pattern.id)}">Customize design copy</button>`:''}<button class="secondary" data-action="archive-pattern" data-id="${escape(pattern.id)}">${isArchived('patterns',pattern.id)?'Restore':pattern.revision?'Archive this revision':'Archive garment'}</button>${revisions.length>1?`<button class="secondary" data-action="archive-family" data-id="${escape(pattern.id)}">${isArchived('patterns',pattern.id)?'Restore all revisions':'Archive all revisions'}</button>`:''}</div>`);
+  showDialog(pattern.name,`${revisionPicker}${preview}${referenceLinks(pattern)}${pattern.reference?.startsWith('data:image/jpeg;base64,')?`<figure class="design-reference"><img src="${escape(pattern.reference)}" alt="Uploaded garment reference"><figcaption>Reference photo</figcaption></figure>`:''}<p class="tight">${escape(pattern.cut)} · ${escape(pattern.level)}</p><p class="tight"><strong>Suggested fabric</strong> ${escape(pattern.fabric)}</p><p class="tight"><strong>Tools and notions</strong> ${escape(pattern.tools)}</p>${sewingVisuals.tools(pattern.tools)}${sewingVisuals.steps(pattern.steps, pattern.visuals || sewingVisuals.patterns[pattern.id])}<div class="actions"><button data-action="new" data-id="${escape(pattern.id)}">${pattern.revision?'Make this revision again':'Create work order'}</button>${canTryOn(pattern)&&!pattern.external?`<button class="secondary" data-action="fit" data-id="${escape(pattern.id)}">Fit and revise</button>`:''}${pattern.design && !pattern.external?`<button class="secondary" data-action="copy-design" data-id="${escape(pattern.id)}">Make a copy</button>`:''}<button class="secondary" data-action="archive-pattern" data-id="${escape(pattern.id)}">${isArchived('patterns',pattern.id)?'Restore':pattern.revision?'Archive this revision':'Archive garment'}</button>${revisions.length>1?`<button class="secondary" data-action="archive-family" data-id="${escape(pattern.id)}">${isArchived('patterns',pattern.id)?'Restore all revisions':'Archive all revisions'}</button>`:''}</div>`);
+  const actions=modal.querySelector('[data-action=new]').closest('.actions');
+  (modal.querySelector('#revision-picker')?.closest('label')||modal.firstElementChild).after(actions);
+  const previewButton=modal.querySelector('[data-action=preview-garment]');
+  if(previewButton)actions.prepend(previewButton);
+  modal.scrollTop=0;
   modal.querySelector('#revision-picker')?.addEventListener('change',event=>patternDetails(getPattern(event.target.value)));
 }
 function addPattern() {
@@ -880,7 +916,7 @@ function addPattern() {
     state.custom.push({id:'custom-'+Date.now().toString(36),model:basePattern(base).id,sleeves:base.sleeves,type:base.type,color:base.color,name:read('name'),cut:read('cut'),level:read('level'),fabric:read('fabric'),tools:read('tools'),steps});
     save('Style added');
     modal.close();
-    library();
+    render();
   });
 }
 function productionSizeField(value='',locked=false) {
@@ -940,7 +976,7 @@ function newOrder(id,existing,modelId) {
     showDialog('New work order','<p>Add or restore a garment in the Pattern Library to create a work order.</p><a class="button tight" href="#library">Open Pattern Library</a>');
     return;
   }
-  showDialog(existing ? 'Edit work order' : 'New work order', `<form id="order-form"><label class="field">Work order name<input name="title" required maxlength="120" value="${escape(existing?.title || (getPattern(id)?.revision?getPattern(id).name+' · Revision '+getPattern(id).revision:''))}"></label><label class="field">Pattern<select name="pattern" ${(existing?.done.length || existing?.snapshot || getPattern(id)?.revision) ? 'disabled' : ''}>${options(existing?.pattern || id)}</select></label>${!existing || existing.size?productionSizeField(existing?.size,Boolean(existing)):''}<label class="field">Due date<input type="date" name="due" value="${escape(existing?.due || '')}"></label><label class="field">Fabric, sizing or fitting notes<textarea name="notes" rows="4" maxlength="7000">${escape(existing?.notes || '')}</textarea></label><button>Save work order</button></form>`);
+  showDialog(existing ? 'Edit work order' : 'New work order', `<form id="order-form"><label class="field">Work order name<input name="title" required maxlength="120" value="${escape(existing?.title || (getPattern(id)?.revision?getPattern(id).name+' · Revision '+getPattern(id).revision:''))}"></label><label class="field">Pattern<select name="pattern" ${(existing?.done.length || existing?.snapshot || getPattern(id)?.revision) ? 'disabled' : ''}>${options(existing?.pattern || id)}</select></label>${!existing || existing.size?productionSizeField(existing?.size??getPattern(id)?.look?.size,Boolean(existing)):''}<label class="field">Due date<input type="date" name="due" value="${escape(existing?.due || '')}"></label><label class="field">Fabric, sizing or fitting notes<textarea name="notes" rows="4" maxlength="7000">${escape(existing?.notes || '')}</textarea></label><div class="actions"><button>Save work order</button><button class="secondary" value="close">Save and close</button></div></form>`);
   const form = document.querySelector('#order-form');
   form.addEventListener('submit',event => {
     event.preventDefault();
@@ -959,15 +995,10 @@ function newOrder(id,existing,modelId) {
       state.orders.unshift(withProductionSize(order,selected,data.get('productionSize'),modelId));
     }
     save('Work order saved');
-    if (!existing) showNewOrders();
-    modal.close();
-    if (location.hash === '#orders') orders();
-    else location.hash = 'orders';
+    if(event.submitter?.value==='close'){modal.close();render();return}
+    if(existing){render();orderDetails(order,true)}
+    else workspace.openOrder(state.orders[0]);
   });
-}
-function showNewOrders() {
-  showArchivedOrders=false;
-  Object.assign(orderFilters,{query:'',kind:'',status:''});
 }
 const workAllowanceFields={seam:'General seam allowance',neck:'Neckline seam allowance',armhole:'Armhole seam allowance',
   first:'First hem turn',second:'Second hem turn',topstitch:'Topstitch distance from edge'};
@@ -1110,7 +1141,9 @@ function orderFigureSections(order,pattern,measurements) {
   return `${workFigures.dimensionSheet(measurements,pattern)}${workFigures.referenceSheet(pattern.reference,pattern.design,order,measurements)}
     ${workFigures.cuttingPlan(order,pattern)}${workFigures.seamPlan(order)}${workFigures.featurePlan(order,pattern.design)}`;
 }
-function orderDetails(order) {
+function orderDetails(order,restore=false) {
+  workspace.data.order=order.id;
+  workspace.schedule();
   const original=getPattern(order.pattern);
   const pattern=withFitFigures({...original,...getOrderPattern(order)});
   const referenceBody=pattern.fit||pattern.fitReference||pattern.design?.fitModelId||order.plan?.modelId
@@ -1120,10 +1153,17 @@ function orderDetails(order) {
   const estimate=orderMaterialEstimate(order,pattern,referenceBody||undefined);
   const recipe=workRecipe.prepare({pattern,order,measurements,estimate,kind:orderKind(order)});
   const notes=order.notes || original?.design?.details;
-  showDialog(order.title,`${orderPreview(order)}<p>${order.id} · ${escape(pattern.name)}</p>${notes ? `<p class="tight" style="white-space:pre-wrap">${escape(notes)}</p>` : ''}<p class="tight"><strong>Fabric</strong> ${escape(pattern.fabric)}</p><p class="tight"><strong>Tools and notions</strong> ${escape(pattern.tools)}</p>${workMaterials.render(estimate)}${recipe}${referenceLinks(original)}${sewingVisuals.tools(pattern.tools)}${fitMeasurementTable(measurementSheet)}${allowanceEditor(order,pattern,'allowance-form',estimate)}
-    ${orderFigureSections(order,pattern,measurements)}
-    ${sewingVisuals.machineGuide()}${workFigures.machineActions()}<h3 class="tight">Step checklist</h3><p id="order-progress" aria-live="polite">${order.done.length} of ${pattern.steps.length} steps completed</p>${workFigures.stepList(pattern,order,measurements)}
-    <button class="secondary" data-action="edit-order" data-id="${order.id}">Edit work order</button> <button class="secondary" data-action="archive-order" data-id="${order.id}">${isArchived('orders',order.id)?'Restore':'Archive'} work order</button>`);
+  showDialog(order.title,`<div class="jumps">
+    <button data-jump="steps">Continue sewing</button><button data-jump="materials">Materials</button><button data-jump="cut">Cutting</button><button data-jump="machine">Machine</button>
+    <button class="link" data-action="edit-order" data-id="${order.id}">Edit</button>
+    <details><summary aria-label="Order actions">•••</summary><button class="secondary" data-action="archive-order" data-id="${order.id}">${isArchived('orders',order.id)?'Restore':'Archive'}</button></details></div>
+    <div class="packet-summary">${orderPreview(order)}<div><strong>${escape(pattern.name)}</strong><p>${order.id} · ${escape(order.size||'As fitted')}</p>
+    ${notes?`<p class="tight" style="white-space:pre-wrap">${escape(notes)}</p>`:''}${referenceLinks(original)}</div></div>
+    <details id="materials" class="packet" ${order.done.length?'':'open'}><summary>Materials & preparation</summary><p>${escape(pattern.fabric)}</p><p>${escape(pattern.tools)}</p>${workMaterials.render(estimate)}${recipe}${sewingVisuals.tools(pattern.tools)}</details>
+    <details class="packet" id="cut"><summary>Measurements & cutting</summary><p>Recheck your layout before cutting if measurements change.</p>${fitMeasurementTable(measurementSheet)}${allowanceEditor(order,pattern,'allowance-form',estimate)}${orderFigureSections(order,pattern,measurements)}</details>
+    <details class="packet" id="machine"><summary>Brother machine setup</summary>${sewingVisuals.machineGuide()}${workFigures.machineActions()}</details>
+    <h3 class="tight">Step checklist</h3><p id="order-progress" aria-live="polite">${order.done.length} of ${pattern.steps.length} steps completed</p>${workFigures.stepList(pattern,order,measurements)}`);
+  workspace.packet(order,pattern,restore);
   drawOrderPreviews(modal);
   workMaterials.bind(modal);
   bindMeasurementEditor(modal,settings=>{
@@ -1131,16 +1171,17 @@ function orderDetails(order) {
     Object.assign(order,settings);
     save('Figure measurements saved');
     const scroll=modal.scrollTop;
-    orderDetails(order);
+    workspace.bookmark();orderDetails(order,true);
     modal.querySelector('.wo-allowances').open=true;
     for (const summary of modal.querySelectorAll('.wo-allowances details > summary')) {
       if (openSections.has(summary.textContent)) summary.parentElement.open=true;
     }
-    for (const section of modal.querySelectorAll('.wo-cut-guide,.wo-seam-guide,.wo-feature-guide')) section.open=true;
+
     modal.scrollTop=scroll;
   },order.plan);
   modal.querySelector('.check-list').addEventListener('change',event => {
     if (!event.target.matches('input')) return;
+    order.updated=Date.now();
     order.done = [...modal.querySelectorAll('.check-list input:checked')].map(box=>Number(box.value));
     save();
     document.querySelector('#order-progress').textContent = `${order.done.length} of ${pattern.steps.length} steps completed`;
@@ -1179,6 +1220,8 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
   if (!pattern && !body.mesh && typeof humanPreview!=='undefined') {
     return humanPreview.draw(canvas,body,angle);
   }
+  const viewer=atelier.viewers.get(canvas);
+  if(viewer)[pattern,changes,body]=viewer.prepare(pattern,angle,changes,body,analysis);
   const wearer=body;
   const independentFit=Boolean(pattern && analysis?.tryOn && analysis.garmentBody);
   if (independentFit) body=analysis.garmentBody;
@@ -4539,9 +4582,9 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     if(safe===point)return null;
     return rotateView([safe[0]+offset[0],safe[1]+offset[1],safe[2]+offset[2]]);
   }
-  analysis?.capture?.({shellAngles,guardShell:shellContact?guardShell:null,faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
+  analysis?.capture?.({angle,tilt,shellAngles,guardShell:shellContact?guardShell:null,faces,skinPoints,skinTopology,skinColor:skin,bra:sewingModels.profileOf(wearer)==='female',hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings});
   const depthRendered=(skinPoints||garmentLayers.length||componentKeys.size) && typeof fittingRender!=='undefined' && fittingRender.paint(context,{
-    faces,skinPoints,skinTopology,skinColor:skin,hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings
+    faces,skinPoints,skinTopology,skinColor:skin,bra:sewingModels.profileOf(wearer)==='female',hair:atelier.appearance(wearer)?.hair,width,height,cx,cy,scale,markings
   });
   if (!depthRendered && skinPoints) {
     const channels=skin.slice(1).match(/../g).map(value=>parseInt(value,16));
@@ -4580,6 +4623,7 @@ function drawModel(canvas,pattern,angle,changes,body,thumbnail=false,analysis=nu
     context.lineWidth=mark.width||Math.max(.8,scale*.008);
     context.stroke();
   }
+  viewer?.finish();
   return {...editorMetadata,componentHits};
 }
 
@@ -4589,9 +4633,16 @@ let fitRevision = null;
 
 function models() {
   const visible = allModels().filter(model=>isArchived('models',model.id)===showArchivedModels);
-  view.innerHTML = heading('Model Library','Choose a female or male form, enter your measurements, or shape a custom form with your camera.')+
-    `<div class="section-head"><h2>${showArchivedModels?'Archived models':'Saved models'}</h2><div class="actions"><button class="secondary" data-action="toggle-model-archive">${showArchivedModels?'Show active':'Show archive'}</button><button data-action="add-model">＋ Add custom model</button></div></div>
-    <div class="patterns">${visible.length?visible.map(model=>`<article class="card pattern"><div class="pattern-art"><canvas width="540" height="450" data-form="${escape(model.id)}" role="img" aria-label="${escape(model.name)} preview"></canvas></div><div class="pattern-body"><h3>${escape(model.name)}</h3><p>${sewingModels.profiles[sewingModels.profileOf(model)]} · ${model.mesh?'Imported OBJ':model.scan?'Camera-shaped form':'Measurement-based form'} · Chest ${model.bust} cm · Waist ${model.waist} cm · Hip ${model.hip} cm</p>${sewingModels.summary(model)?`<p>${sewingModels.summary(model)}</p>`:''}<div class="actions">${showArchivedModels?'':`<button data-action="choose-model" data-id="${escape(model.id)}">Fit a garment</button><button class="secondary" data-action="drape-model" data-id="${escape(model.id)}">Drape studio</button>${state.models.includes(model)?`<button class="secondary" data-action="edit-model" data-id="${escape(model.id)}">Edit</button>`:''}`}<button class="secondary" data-action="archive-model" data-id="${escape(model.id)}">${showArchivedModels?'Restore':'Archive'}</button></div></div></article>`).join(''):'<p>No models in this view.</p>'}</div>`;
+  view.innerHTML = heading('Models','Apply a saved model or add your measurements.')+
+    `<div class="section-head"><label class="field">Search models<input type="search" id="model-search"></label><div class="actions"><button class="secondary" data-action="toggle-model-archive">${showArchivedModels?'Show active':'Show archive'}</button><button data-action="add-model">＋ Add custom model</button></div></div>
+    <div class="patterns">${visible.length?visible.map(model=>`<article class="card pattern"><div class="pattern-art"><canvas width="540" height="450" data-form="${escape(model.id)}" role="img" aria-label="${escape(model.name)} preview"></canvas></div><div class="pattern-body"><h3>${escape(model.name)}</h3><p>${sewingModels.profiles[sewingModels.profileOf(model)]} · ${model.mesh?'Imported OBJ':model.scan?'Camera-shaped form':'Measurement-based form'} · Chest ${model.bust} cm · Waist ${model.waist} cm · Hip ${model.hip} cm</p>${sewingModels.summary(model)?`<p>${sewingModels.summary(model)}</p>`:''}<div class="actions">${showArchivedModels?'':`<button data-action="apply-model" data-id="${escape(model.id)}">Apply model</button>${state.models.includes(model)?`<button class="secondary" data-action="edit-model" data-id="${escape(model.id)}">Edit</button>`:''}`}<button class="secondary" data-action="archive-model" data-id="${escape(model.id)}">${showArchivedModels?'Restore':'Archive'}</button></div></div></article>`).join(''):'<p>No models in this view.</p>'}</div>`;
+  const search=view.querySelector('#model-search');
+  search.value=workspace.data.modelQuery||'';
+  search.oninput=()=>{
+    workspace.data.modelQuery=search.value;workspace.schedule();
+    for(const c of view.querySelectorAll('.card'))c.hidden=!c.querySelector('h3').textContent.toLowerCase().includes(search.value.toLowerCase());
+  };
+  search.oninput();
   for (const canvas of view.querySelectorAll('canvas')) drawModel(canvas,null,-.12,{},getModel(canvas.dataset.form),true);
 }
 
@@ -4611,7 +4662,7 @@ function addModel(existing) {
   showDialog(existing?'Edit model':'Add custom model',`<form id="model-form"><label class="field">Model name<input name="name" maxlength="90" value="${escape(existing?.name || '')}" required></label>
     <label class="field">Adult body profile<select name="profile">${Object.entries(sewingModels.profiles).map(([key,name])=>option(key,name,sewingModels.profileOf(starting))).join('')}</select></label>
     <div class="fields">${fieldGrid(baseKeys,true)}</div>
-    <div class="fields">
+    <details class="design-options"><summary>Detailed bust measurements</summary><div class="fields">
       <div>${field('underbust')}</div>
       <label class="field" data-bra-size${sewingModels.profileOf(starting)==='male'?' hidden':''}>Bra size (optional)<input name="braSize" maxlength="20" value="${escape(existing?.braSize||'')}" placeholder="e.g. 34DD"></label>
     </div>
@@ -4627,7 +4678,7 @@ function addModel(existing) {
         <label class="field tight">Visual cup fallback<select name="cup"><option value="">Estimate from available measurements or bra size</option>${sewingModels.cups.map(cup=>option(cup,cup,existing?.cup)).join('')}</select></label>
       </details>
     </div>
-    <div class="model-views"><canvas id="model-scan-preview" class="model-scan-preview" width="560" height="410" role="img" aria-label="Model shape preview"></canvas>
+    </details><div class="model-views"><canvas id="model-scan-preview" class="model-scan-preview" width="560" height="410" role="img" aria-label="Model shape preview"></canvas>
       <div class="actions tight"><button type="button" class="secondary" data-model-angle="0">Front view</button><button type="button" class="secondary" data-model-angle="0.65">Three-quarter view</button><button type="button" class="secondary" data-model-angle="1.57">Side view</button><button type="button" class="secondary" data-model-angle="3.14">Back view</button></div>
     </div>
     <p class="muted tight">Your measurements shape the preview. Placeholders marked “Est.” are adult landmark estimates for blank fields. Enter your height and body inseam for a closer starting fit.</p>
@@ -4644,9 +4695,13 @@ function addModel(existing) {
       <dt>Waist to floor</dt><dd>From your natural waist straight down at the side to the floor.</dd>
       <dt>Crown to chin</dt><dd>With your head level, measure the vertical distance from the top of your head to the bottom of your chin.</dd>
       <dt>Shoulder to waist</dt><dd>At the back, measure from where the neck meets the shoulder down to your natural waist.</dd></dl>
-    </div>`,true)}
+    </div>`,false)}
     ${regions.map(section=>group(section)).join('')}
-    <details class="design-options" data-model-camera><summary>Shape your form with a camera</summary>
+    <details class="design-options" data-model-camera><summary>Scan with camera · front & side</summary>
+      <p>Use close-fitting clothes, even lighting and a contrasting background. Keep the camera level near waist height. Stand straight with your arms slightly out. For the side view turn 90° without shifting closer.</p>
+      <p>Enter your measured height and check the four main measurements. This estimates proportions, including width versus depth. It cannot measure your circumference from a photo.</p>
+      <label class="field">Self-timer<select data-countdown><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="0">Off</option></select></label>
+      <strong data-scan-summary></strong>
       <p class="tight">Stand with your head and feet in view and your arms relaxed. Capture one front view and one side view from the same camera position. If someone else is in view, tap yourself in the preview to move the guide.</p>
       <p class="tight">Your measurements set the size. The camera refines the shape using the outline. The app processes frames on this device and saves only the outline measurements.</p>
       <div class="model-camera-frame" data-camera-frame hidden>
@@ -4667,6 +4722,15 @@ function addModel(existing) {
   const proportionNote=form.querySelector('#model-proportion-note');
   const modelError=form.querySelector('#model-error');
   const dimensionFields=Object.fromEntries(Object.keys(sewingModels.dimensions).map(key=>[key,form.elements.namedItem(key)]));
+  const cameraPanel=form.querySelector('[data-model-camera]');
+  form.querySelector('.fields').after(cameraPanel);
+  const heightField=form.elements.height.closest('label');
+  const hint=heightField.nextElementSibling;
+  form.querySelector('.fields').append(heightField);
+  if(hint?.classList.contains('measurement-tip'))heightField.after(hint);
+  const modelCanvas=form.querySelector('.model-views');
+  cameraPanel.after(modelCanvas);
+  form.addEventListener('invalid',e=>{for(let n=e.target;n&&n!==form;n=n.parentElement)if(n.matches('details'))n.open=true},true);
   let scan = existing?.scan || null;
   let previewAngle=-.38;
   let previewFrame;
@@ -4708,7 +4772,7 @@ function addModel(existing) {
   }
   function preview() {
     const data = new FormData(form);
-    const shape={...readDimensions(),profile:data.get('profile'),cup:data.get('cup'),braSize:data.get('braSize'),mesh:data.has('removeMesh')?null:existing?.mesh,scan,skin:color(data.get('skin'))};
+    const shape={id:existing?.id,name:existing?.name,...readDimensions(),profile:data.get('profile'),cup:data.get('cup'),braSize:data.get('braSize'),mesh:data.has('removeMesh')?null:existing?.mesh,scan,skin:color(data.get('skin'))};
     const depth=sewingModels.bustGeometry(shape,sewingModels.proportions(shape));
     const note=form.querySelector('[data-bust-depth-note]');
     note.hidden=!depth.limited;
@@ -4744,6 +4808,11 @@ function addModel(existing) {
     const name = data.get('name').trim();
     const error = modelError;
     if (!name) { error.textContent = 'Enter a model name.'; return; }
+    if(cameraPanel.dataset.pending==='true'){
+      cameraPanel.open=true;
+      cameraPanel.querySelector('[role=status]').textContent='Finish both captures or clear the incomplete outline before saving.';
+      cameraPanel.scrollIntoView({block:'nearest'});return;
+    }
     const file = data.get('mesh');
     let mesh = data.has('removeMesh')?undefined:existing?.mesh;
     if (file.size) {
@@ -4765,12 +4834,15 @@ function addModel(existing) {
     modalCleanup=undefined;
     modal.close();
     showArchivedModels=false;
-    models();
+    if(!workspace.applyInline('model',item.id))render();
   });
 }
 
 function startFit(id,modelId) {
+  if(!getPattern(id)||!canTryOn(getPattern(id))){notify('This guide has no 3D pattern.');return}
+  workspace.start(id);
   fitPattern = id;
+  modelId ||= workspace.fit().model;
   fitRevision = getPattern(id).fit || null;
   fitModel = modelId || fitRevision?.modelId || getPattern(id).design?.fitModelId || (!isArchived('models',fitModel)?fitModel:activeChoices(allModels(),'models')[0]?.id) || fitModel;
   if (modal.open) modal.close();
@@ -5041,16 +5113,12 @@ function fitAnalysisId(prefix,key) {
   const legacy=['motion-controls','play-motion','motion-progress','motion-speed'];
   return prefix==='fit' && legacy.includes(key)?key:`${prefix}-${key}`;
 }
-const fitEaseLabels={
-  stand:'Add standing ease',sit:'Add sitting ease',reach:'Add ease for reaching forward',raise:'Add ease with arms raised',
-  walk:'Add walking ease',lift:'Add ease for arm motion',reachCycle:'Add ease for reaching and returning',sitCycle:'Add ease for sitting and standing'
-};
 function fitEaseControls(prefix) {
   const legacyPrefix=prefix==='fit'?'':`${prefix}-`;
   const hintId=prefix==='fit'?'seat-fit-hint':`${prefix}-seat-hint`;
   return `<div class="seat-fit" id="${prefix}-seat-fit">
-    <div class="actions tight"><button type="button" class="secondary" id="${legacyPrefix}add-seat-ease" data-current-fit-ease="${prefix}">${fitEaseLabels.stand}</button>
-      <button type="button" class="secondary" id="${legacyPrefix}add-all-ease">Add ease for all movements</button></div>
+    <div class="actions tight"><select aria-label="Ease scope" id="${legacyPrefix}ease-scope"><option value="current">This movement</option><option value="all">All movements</option></select><button type="button" class="secondary" id="${legacyPrefix}add-seat-ease" data-current-fit-ease="${prefix}">Add ease</button>
+      </div>
     <p id="${hintId}" class="fit-reading">Uses the selected fabric and available fit sliders to ease tight areas.</p>
     <p id="${prefix}-ease-status" class="fit-reading" role="status" hidden></p>
   </div>`;
@@ -5065,21 +5133,22 @@ function bindFitEase(prefix,analysis,solve) {
     status.textContent=names.length?`Updated ${names.slice(0,4).join(', ').toLowerCase()}${remaining}.`:'No further slider changes were suggested.';
     status.hidden=false;
   }
-  document.getElementById(`${idPrefix}add-seat-ease`).onclick=()=>run(false);
-  document.getElementById(`${idPrefix}add-all-ease`).onclick=()=>run(true);
+  const easeButton=document.getElementById(idPrefix+'add-seat-ease');
+  easeButton.textContent='Add ease';
+  easeButton.onclick=()=>run(document.getElementById(idPrefix+'ease-scope').value==='all');
 }
 function fitAnalysisControls(prefix,extra='',{viewOnly=false}={}) {
   const id=key=>fitAnalysisId(prefix,key);
   return `<div class="fit-preview-controls">
     <label class="field">Movement<select id="${id('pose')}"><optgroup label="Poses">${Object.entries(fabricFit.poses).map(([key,value])=>option(key,value.name,'stand')).join('')}</optgroup><optgroup label="Motion loops">${Object.entries(fabricFit.motions).map(([key,value])=>option(key,value.name)).join('')}</optgroup></select></label>
-    ${viewOnly?'':`<label class="fit-map-toggle"><input type="checkbox" id="${id('map')}" checked> Show tightness</label>`}
+    ${viewOnly?'':`<label class="fit-map-toggle"><input type="checkbox" id="${id('map')}"> Show tightness</label>`}
     <div class="fit-motion-controls" id="${id('motion-controls')}" hidden>
       <button type="button" class="secondary" id="${id('play-motion')}">Play motion</button>
       <label class="field">Motion progress<input id="${id('motion-progress')}" type="range" min="0" max="100" step=".1" value="0"></label>
       <label class="field">Speed<select id="${id('motion-speed')}"><option value=".5">Half speed</option><option value="1" selected>Normal</option><option value="1.5">1.5×</option></select></label>
     </div>
     ${extra}
-    ${viewOnly?'':`<div class="fit-legend" id="${id('legend')}"><div class="fit-legend-gradient" aria-hidden="true"></div><div class="fit-legend-labels"><span>Ease</span><span>Snug</span><span>Restricted</span></div></div>
+    ${viewOnly?'':`<div hidden class="fit-legend" id="${id('legend')}"><div class="fit-legend-gradient" aria-hidden="true"></div><div class="fit-legend-labels"><span>Ease</span><span>Snug</span><span>Restricted</span></div></div>
     <p id="${id('reading')}" class="fit-reading" aria-live="polite"></p>`}
   </div>`;
 }
@@ -5093,7 +5162,7 @@ function bindFitAnalysis(prefix,{draw,estimate}) {
   const map=get('map');
   const legend=get('legend');
   const reading=get('reading');
-  const currentEase=document.querySelector(`[data-current-fit-ease="${prefix}"]`);
+
   let pose={...fabricFit.poses.stand};
   let animation=0;
   let playing=false;
@@ -5166,7 +5235,7 @@ function bindFitAnalysis(prefix,{draw,estimate}) {
   poseField.addEventListener('change',()=>{
     pause();
     const looping=Object.hasOwn(fabricFit.motions,poseField.value);
-    if (currentEase) currentEase.textContent=fitEaseLabels[poseField.value]||'Add ease for this movement';
+
     motionControls.hidden=!looping;
     if (looping) {
       scrub(0);
@@ -5691,14 +5760,17 @@ function constructionGuide(pattern,changes,body,fabric) {
 }
 
 function fitting() {
+  const scratch=workspace.fit();
   const pattern = getPattern(fitPattern);
+  fitRevision=pattern.fit||null;
+  fitModel=scratch.model||fitRevision?.modelId||pattern.design?.fitModelId||workspace.defaultModel();
   const modelType = basePattern(pattern).id;
   const publisher=pattern.external;
   const sleeveEligible = ['dress','top'].includes(modelType);
   const supportModel=pattern.design?.model || modelType;
-  const fabricName=preferredFabric || fitRevision?.fabric?.name || pattern.design?.fabric ||
+  const fabricName=preferredFabric || scratch.fabric || fitRevision?.fabric?.name || pattern.design?.fabric ||
     (/denim/i.test(pattern.fabric)?'Rigid denim':/twill|suiting/i.test(pattern.fabric)?'Medium-weight twill':'Cotton poplin');
-  const startingFabric=preferredFabric?undefined:fitRevision?.fabric || pattern.design?.fabricSettings;
+  const startingFabric=preferredFabric?undefined:scratch.material || fitRevision?.fabric || pattern.design?.fabricSettings;
   preferredFabric='';
   const siblings=pattern.family?allPatterns().filter(item=>item.family===pattern.family && item.id!==pattern.id && !isArchived('patterns',item.id)):[];
   const startingNeck=fitRevision?.changes.neckline || pattern.design?.neckline || 'Scoop';
@@ -5715,12 +5787,13 @@ function fitting() {
   const hasLayers=studioDesign.layers(pattern.design).length>0;
   const fitTools=`${fitEaseControls('fit')}
     <p id="fit-layer-map-note" class="fit-reading muted" hidden>The map shows tightness on the main garment. Ruffles and layers are faded in this view.</p>`;
-  view.innerHTML = `<div class="page-title"><p class="model-link"><a href="#library">Back to Pattern Library</a></p><h1>${publisher?'Try on garment':titles.fitting}</h1><p>${publisher?'Choose a model to preview this pattern in 3D.':'Preview the fit on a model, then save a revision or create an illustrated work order.'}</p></div><div class="split"><section class="panel viewer fitting-viewer"><div class="fit-canvas"><canvas id="model" tabindex="0" role="img" aria-label="Rotatable three-dimensional garment preview. Select a garment area to open its fit slider. Use arrow keys to rotate and tilt."></canvas></div><div class="viewer-footer"><span class="muted">Select a garment area to jump to its slider. Drag or use arrow keys to turn.</span><div class="actions"><button type="button" class="secondary" id="reset-view">Front view</button><button type="button" class="secondary" id="preview-current-fit">Preview on models</button></div></div><label class="field fitting-tilt">Tilt up or down<input type="range" id="fit-tilt" min="-70" max="70" step="1" value="0"></label>${fitAnalysisControls('fit',fitTools)}
+  view.innerHTML = `<div class="page-title"><p class="model-link"><a href="#library">Back to Pattern Library</a></p><h1>${publisher?'Try on garment':titles.fitting}</h1><p>${publisher?'Choose a model to preview this pattern in 3D.':'Preview the fit on a model, then save a revision or create an illustrated work order.'}</p></div><div class="split"><section class="panel viewer fitting-viewer"><div class="fit-canvas"><canvas id="model" tabindex="0" role="img" aria-label="Rotatable three-dimensional garment preview. Select a garment area to open its fit slider. Use arrow keys to rotate and tilt."></canvas></div><div class="viewer-footer"><span class="muted">Select a garment area to jump to its slider. Drag or use arrow keys to turn.</span><div class="actions"><button type="button" class="secondary" id="reset-view">Front view</button></div></div><label class="field fitting-tilt">Tilt up or down<input type="range" id="fit-tilt" min="-70" max="70" step="1" value="0"></label>${fitAnalysisControls('fit',fitTools)}
 </section><section class="panel fitting-controls"><h2>Fit adjustments</h2><form id="fitting-form">
     <label class="field">3D model<select name="model">${modelOptions(fitModel)}</select></label>
     <p class="model-link"><a href="#models">Open Model Library</a></p>
     <label class="field">Garment<select name="pattern">${options(fitPattern,true)}</select></label>
     ${publisher?'<p class="fit-baseline muted">This style preview estimates the silhouette. Use the publisher’s draft for cutting dimensions.</p>':''}
+    <div class="look-size">${productionSizeField(scratch.camera.size)}<label class="field">Color<input type="color" name="dye" value="${color(scratch.dye||pattern.color)}"></label></div>
     ${fitFabricFields(fabricName,startingFabric)}
     ${sleeveEligible?`<div class="fields"><label class="field">Neckline style<select name="neckline">${studioDesign.necklines.map(name=>option(name,name,startingNeck)).join('')}</select></label>
       <label class="field">Back style<select name="back">${studioDesign.backs.map(name=>option(name,name,startingBack)).join('')}</select></label></div>
@@ -5750,8 +5823,9 @@ function fitting() {
     <p class="muted fit-baseline">The map estimates stretch demand as the fabric moves. The preview uses the selected weight, stretch and drape. Check the fit and movement on a sewn sample.</p>${publisher?`<div class="actions tight"><button type="button" data-action="new" data-use-fit-model data-id="${escape(pattern.id)}">Create publisher-pattern work order</button><button type="reset" class="secondary">Reset changes</button></div>${referenceLinks(pattern)}`:`<fieldset class="wo-path"><legend>Create work order</legend>
       <label class="field">Tailoring target<select name="tailorTarget"><option value="">Current fit as a new revision</option>${siblings.map(item=>option(item.id,'Saved revision '+item.revision)).join('')}</select></label>
       ${pattern.revision?`<p class="muted">Source garment is revision ${pattern.revision}. Choose a saved revision to use its recorded settings as the tailoring target.</p>`:''}
-      <p class="muted">Make a new garment uses the fit shown above and creates a separate design.</p>
-      <div class="actions tight"><button name="workType" value="tailor">Tailor between revisions</button><button class="secondary" name="workType" value="make">Make a new garment</button><button type="reset" class="secondary">Reset changes</button></div>
+      <p class="muted">Make new creates a separate design. Review the plan before placing an order.</p>
+      <button type="reset" class="secondary">Reset adjustments</button></fieldset>
+      <div class="actions design-save"><button class="secondary" name="workType" value="revision">Save revision</button><button name="workType" value="tailor">Alter existing</button><button name="workType" value="make">Make new</button></div><fieldset hidden>
     </fieldset>`}</form></section></div><section id="fit-guide" class="panel instructions" hidden></section>`;
   const form = document.querySelector('#fitting-form');
   bindStraplessChoice(form);
@@ -5767,6 +5841,8 @@ function fitting() {
   let editedAttachmentSeams;
   let editedKeyholes;
   let editedAsymmetry;
+  ({editedPockets,editedSlits,editedAttachmentSeams,editedKeyholes,editedAsymmetry}=scratch);
+  workspace.restoreFields(form,scratch.fields);
   const activePattern=()=>editedPockets?{...pattern,design:{...pattern.design,...editedPockets}}:pattern;
   const pickedFabric=()=>form.elements.namedItem('fabric').value;
   const material=()=>readFitFabric(form,pickedFabric());
@@ -5902,7 +5978,7 @@ function fitting() {
   function drawControls(values={}) {
     sliders.innerHTML=fitSlidersMarkup(keys(),values,neckline(),openSliderGroups(sliders));
   }
-  drawControls();
+  drawControls(scratch.sliders);
   const picker=fitHandles.selection(canvas,{
     select:key=>{
       if (key==='backNeck:left' || key==='backNeck:right') {
@@ -5999,7 +6075,7 @@ function fitting() {
   const layerMapNote=document.querySelector('#fit-layer-map-note');
   const analysis=bindFitAnalysis('fit',{
     draw,
-    estimate:pose=>fitRegionSummary(pattern,modelType,body(),adjustments(),pose,material())
+    estimate:pose=>fitRegionSummary(pattern,modelType,body(),garmentFit.applyGrade(adjustments(),modelType,form.elements.productionSize.value),pose,material())
   });
   bindFitEase('fit',analysis,poses=>{
     const draft=changes();
@@ -6139,8 +6215,7 @@ function fitting() {
     slitEditor?.render();
     keyholeEditor?.render();
     attachmentEditor?.render();
-    form.elements.namedItem('fabric').value=fabricName;
-    setFitFabric(form,startingFabric);
+
     drawControls();
     selectedComponent=hoveredComponent=null;
     form.dispatchEvent(new Event('input'));
@@ -6154,23 +6229,28 @@ function fitting() {
     draw();
   });
   document.querySelector('#reset-view').onclick = ()=>{angle=0;tiltControl.value=0;draw();};
-  document.querySelector('#preview-current-fit').onclick=()=>{
-    analysis.cleanup();
-    const reference=body();
-    showGarmentPreview({...activePattern(),fit:{modelId:reference.id,modelMeasurements:snapshotModelMeasurements(reference),
-      changes:adjustments(),fabric:{name:pickedFabric(),...material()}}});
-  };
+  function checkpoint(){
+    Object.assign(scratch,{model:fitModel,fabric:pickedFabric(),material:material(),dye:form.elements.dye.value,fields:workspace.fields(form),
+      sliders:changes(),editedPockets,editedSlits,editedAttachmentSeams,editedKeyholes,editedAsymmetry});
+    workspace.schedule();
+  }
+  const dispose=atelier.mount(canvas,{prefix:'fit',form,model:form.elements.model,draw,preferences:scratch.camera,onSave:checkpoint,
+    rotate:yaw=>{angle=yaw*Math.PI/180;draw()}});
+  const unbind=fitCleanup;
+  fitCleanup=()=>{dispose();unbind()};
+  workspace.editor(form,scratch);
   form.addEventListener('submit',event=>{
     event.preventDefault();
     if (publisher) return;
+    const revisionOnly=event.submitter?.value==='revision';
     const make=event.submitter?.value==='make';
-    const savedTarget=make?null:siblings.find(item=>item.id===form.elements.namedItem('tailorTarget').value);
+    const savedTarget=make||revisionOnly?null:siblings.find(item=>item.id===form.elements.namedItem('tailorTarget').value);
     const targetBody=savedTarget?{...getModel(savedTarget.fit.modelId),...savedTarget.fit.modelMeasurements}:body();
     const sourceBody=pattern.fit?.modelId?{...getModel(pattern.fit.modelId),...pattern.fit.modelMeasurements}:targetBody;
     const targetChanges=savedTarget?savedTarget.fit.changes:adjustments();
     const targetPattern=savedTarget||activePattern();
     const compare=fitDifference(pattern,{...targetPattern,fit:{changes:targetChanges}},sourceBody,targetBody);
-    if (!make && !Object.keys(compare).length) {notify('Choose a target revision with different fit settings or change the current fit.');return;}
+    if (!make && !revisionOnly && !Object.keys(compare).length) {notify('Choose a target revision with different fit settings or change the current fit.');return;}
     const fabric=savedTarget?.fit.fabric || {name:pickedFabric(),...material()};
     const supportTools=compare.straplessSupport?studioDesign.straplessTools(straplessFitDesign(pattern,targetChanges)):[];
     const kit=make?constructionGuide(targetPattern,targetChanges,targetBody,fabric):{
@@ -6184,9 +6264,10 @@ function fitting() {
     const measurements=fitMeasurementSheet(targetBody,targetChanges,compare,make,targetPattern,sourceBody);
     const modelMeasurements=snapshotModelMeasurements(targetBody);
     const patternDesign=designForFit(targetPattern.design,targetChanges);
+    if(patternDesign&&!savedTarget)patternDesign.primary=scratch.dye||pattern.color;
     const packetDesign=Array.isArray(compare.pocketDetails)?{...patternDesign,pocketDetails:compare.pocketDetails}:patternDesign;
     const packet=withFitFigures({...targetPattern,fit:{changes:targetChanges,fabric},design:packetDesign,steps,visuals,measurements});
-    const draftOrder={kind:make?'Construction':'Tailoring',plan:{
+    const draftOrder={size:make?form.elements.productionSize.value:'',kind:make?'Construction':'Tailoring',plan:{
       ...(studioDesign.supportsStrapShape(targetChanges.support)?{strapWidth:targetChanges.strapWidth,...studioDesign.strapShape(targetChanges)}:{}),
       straplessSupport:targetChanges.straplessSupport
     }};
@@ -6206,11 +6287,13 @@ function fitting() {
       ?fitMeasurementSheet(targetBody,targetChanges,{},true,packet,targetBody):null;
     fittingDraft={garment:pattern,patternDesign,packetDesign,rebuild,rebuildMeasurements,...kit,summary,
       modelId:targetBody.id,modelMeasurements,changes:targetChanges,fabric,make,savedTarget,route,materials:kit.fabric,measurements};
+    if(revisionOnly){saveFit(pattern.name,form.elements.productionSize.value,true);return}
     fitGuide.hidden = false;
     const startingEstimate=orderMaterialEstimate(draftOrder,packet,targetBody);
     fitGuide.innerHTML = `<h2>${make?'Construction work order':'Tailoring work order'}</h2><p class="tight"><strong>${escape(route)}</strong></p><p class="tight">${escape(pattern.name)} · ${escape(targetBody.name)} · ${escape(fabric.name)} (${fabric.gsm} g/m²) · ${escape(summary)}</p>${fitMeasurementTable(measurements)}<p class="tight"><strong>Materials</strong> ${escape(kit.fabric)}</p><p class="tight"><strong>Tools and materials</strong> ${escape(tools)}</p><div id="fit-packet-materials">${materialsAndRecipe(startingEstimate)}</div>${sewingVisuals.tools(tools)}${allowanceEditor(draftOrder,packet,'preview-allowance-form',startingEstimate)}<p id="preview-fit-status" role="status"></p>
-      <form id="save-fit-form">${savedTarget?'':`<label class="field">Garment name<input name="garmentName" required maxlength="100" value="${escape(make?pattern.name+' new':pattern.family?pattern.name:pattern.name+' fitted')}" ${!make&&pattern.family?'readonly':''}></label>`}${make?productionSizeField():''}<button>${savedTarget?'Save tailoring work order':make?'Save new garment and work order':'Save revision and create work order'}</button></form>
+      <form id="save-fit-form">${savedTarget?'':`<label class="field">Garment name<input name="garmentName" required maxlength="100" value="${escape(make?pattern.name+' new':pattern.family?pattern.name:pattern.name+' fitted')}" ${!make&&pattern.family?'readonly':''}></label>`}${make?productionSizeField(form.elements.productionSize.value):''}<button>${savedTarget?'Save tailoring work order':make?'Save new garment and work order':'Save revision and create work order'}</button></form>
       <div id="fit-packet-drawings">${drawings()}</div>`;
+    fitGuide.querySelector('h2').after(fitGuide.querySelector('#save-fit-form'));
     studioUnits.refresh(fitGuide);
     workMaterials.bind(fitGuide);
     const materialSection=fitGuide.querySelector('#fit-packet-materials');
@@ -6253,7 +6336,7 @@ function fitting() {
   draw();
   analysis.report();
 }
-function saveFit(name,productionSize) {
+function saveFit(name,productionSize,revisionOnly=false) {
   if (!fittingDraft) return;
   const {garment,patternDesign,packetDesign,rebuild,rebuildMeasurements,tools,steps,visuals,summary,modelId,modelMeasurements,
     changes,fabric,make,savedTarget,route,materials,measurements,figureSettings} = fittingDraft;
@@ -6263,9 +6346,7 @@ function saveFit(name,productionSize) {
       pattern:savedTarget.id,kind:'Tailoring',before:garment.id,due:'',notes,done:[],...figureSettings,
       snapshot:{name:savedTarget.name,tools,steps,visuals,design:packetDesign,fabric:materials,measurements}});
     save('Tailoring work order saved');
-    showNewOrders();
-    fittingDraft=undefined;
-    location.hash='orders';
+    fittingDraft=undefined;workspace.openOrder(state.orders[0]);
     return;
   }
   const base = basePattern(garment);
@@ -6282,24 +6363,28 @@ function saveFit(name,productionSize) {
     design.fabricSettings={gsm,cross,length,bend};
   }
   const plan = {id,family,revision,name,type:garment.type,level:'Intermediate',cut:garment.cut,
-    model:base.id,color:garment.color,design,reference:garment.reference,fabric:materials,
+    model:base.id,color:workspace.fit().dye||garment.color,look:workspace.snapshot(),design,reference:garment.reference,fabric:materials,
     tools,steps,visuals,rebuildSteps,rebuildVisuals,measurements,rebuildMeasurements,
     buildFabric:make?materials:rebuild?.fabric || garment.buildFabric || garment.fabric,
     buildTools:make?tools:rebuild?.tools || [garment.buildTools || garment.tools,tools].filter(Boolean).join(' · '),
     fit:{modelId,modelMeasurements,changes,fabric,source:garment.id}};
   state.custom.push(plan);
+  if(revisionOnly){
+    save('Revision saved to Patterns');
+    workspace.inherit(plan.id);
+    fittingDraft=undefined;
+    startFit(plan.id,modelId);
+    return;
+  }
   const order={id:'WO-'+String(state.next++).padStart(3,'0'),title:name+' · Revision '+revision,pattern:id,kind:make?'Construction':'Tailoring',before:make?undefined:garment.id,
     due:'',notes,done:[],...figureSettings};
   state.orders.unshift(withProductionSize(order,plan,make?productionSize:''));
   save('Revision and work order saved');
-  showNewOrders();
-  fittingDraft = undefined;
-  fitPattern = id;
-  fitRevision = plan.fit;
-  location.hash = 'orders';
+  fittingDraft=undefined;
+  workspace.openOrder(state.orders[0]);
 }
 
-let designDraft = {...studioDesign.defaults(),name:'',reference:'',fitModelId:'studio-form'};
+let designDraft = workspace.data.design || workspace.blank();
 
 function pocketEditorMarkup(design,prefix='design') {
   return `<details class="design-options" id="${prefix}-pockets" data-pocket-editor${Object.keys(studioDesign.pocketChoicesForDesign(design)).length?'':' hidden'}>
@@ -6737,6 +6822,8 @@ function bindAttachmentSeamEditor(host,{getDesign,onChange,focus=focusSlider}) {
 }
 
 function designStudio() {
+  const scratch=workspace.data.draft;
+  const restored={mode:scratch.mode,fitTarget:scratch.fitTarget,layer:scratch.layer};
   view.innerHTML = `<div class="page-title"><p class="model-link"><a href="#library">Back to Pattern Library</a></p>
     <h1>${titles.design}</h1><p>Combine garment details into a new design, or use a photo to suggest a starting shape.</p></div>
     <div class="split"><div class="panel viewer fitting-viewer">
@@ -6757,7 +6844,7 @@ function designStudio() {
           <label class="field">Tilt up or down<input type="range" id="design-tilt" min="-70" max="70" step="1" value="0"></label>
           <label class="field">Zoom<input type="range" id="design-zoom" min="70" max="145" value="100"></label></div>
         <div class="actions"><button type="button" class="secondary" id="design-front-view">Front view</button>
-          <button type="button" class="secondary" id="preview-current-design">Preview on models</button></div>
+          </div>
       </div>
       ${fitAnalysisControls('design',`${fitEaseControls('design')}
         <p id="design-layer-map-note" class="fit-reading muted" hidden>The map shows tightness on the main garment. Ruffles and layers are faded in this view.</p>`)}
@@ -6825,7 +6912,7 @@ function designStudio() {
   let designPanel='design';
   function showDesignPanel(key) {
     if (key===designPanel) return;
-    designPanel=key;
+    designPanel=key;scratch.panel=key;workspace.schedule();
     for (const button of designTabs) button.setAttribute('aria-pressed',button.dataset.designPanelTab===key);
     for (const section of designPanels) section.hidden=section.dataset.designPanel!==key;
     form.scrollTop=0;
@@ -6846,7 +6933,15 @@ function designStudio() {
       input.closest('label').scrollIntoView({block:'center'});
     } else focusSlider(input);
   }
-  for (const button of designTabs) button.addEventListener('click',()=>openDesignPanel(button.dataset.designPanelTab));
+  for (const button of designTabs) button.addEventListener('click',()=>{
+    const key=button.dataset.designPanelTab;
+    openDesignPanel(key);
+    if(mode.value!=='view'){
+      mode.value=['layers','seams'].includes(key)?key:'fit';
+      refreshEditor();
+      preview();
+    }
+  });
   form.addEventListener('invalid',event=>{
     const panel=event.target.closest('[data-design-panel]');
     if (panel) showDesignPanel(panel.dataset.designPanel);
@@ -6919,15 +7014,8 @@ function designStudio() {
   }
   const fitAnalysis=bindFitAnalysis('design',{
     draw:preview,
-    estimate:pose=>fitRegionSummary(draftPattern(),modelType(),body(),adjustments(),pose,material())
+    estimate:pose=>fitRegionSummary(draftPattern(),modelType(),body(),garmentFit.applyGrade(adjustments(),modelType(),form.elements.productionSize.value),pose,material())
   });
-  view.querySelector('#preview-current-design').onclick=()=>{
-    fitAnalysis.cleanup();
-    const reference=body();
-    showGarmentPreview({...draftPattern(),name:designDraft.name || 'New custom piece',
-      fit:{modelId:reference.id,modelMeasurements:snapshotModelMeasurements(reference),changes:adjustments(),
-        fabric:{name:designDraft.fabric,...material()}}},{size:form.elements.namedItem('productionSize').value});
-  };
   function refreshFitPreview() {
     preview();
     fitAnalysis.report();
@@ -7852,9 +7940,9 @@ function designStudio() {
   }
   function changeModel(model) {
     form.elements.namedItem('model').value = model;
-    const {name,reference,photoOutline,fitModelId,primary,accent,details,layers,seams,laceTrims,stitchDetails,asymmetry,shoulderSide,straplessSupport,onePiece,pocket,pocketDetails,slits,attachmentSeams,strapCorners,keyholes}=designDraft;
+    const {fabric,fabricSettings,name,reference,photoOutline,fitModelId,primary,accent,details,layers,seams,laceTrims,stitchDetails,asymmetry,shoulderSide,straplessSupport,onePiece,pocket,pocketDetails,slits,attachmentSeams,strapCorners,keyholes}=designDraft;
     designDraft = {...studioDesign.defaults(model),...studioDesign.hemContour(designDraft),...studioDesign.strapShape(designDraft),
-      name,reference,photoOutline,fitModelId,primary,accent,details,layers,seams,laceTrims,stitchDetails,asymmetry,shoulderSide,straplessSupport,onePiece,
+      fabric,fabricSettings,name,reference,photoOutline,fitModelId,primary,accent,details,layers,seams,laceTrims,stitchDetails,asymmetry,shoulderSide,straplessSupport,onePiece,
       pocket:studioDesign.pocketChoices(model).includes(pocket)?pocket:'None',pocketDetails,slits,attachmentSeams,strapCorners,keyholes};
     if (Array.isArray(pocketDetails)) designDraft.pocketDetails=studioDesign.pocketDetails(designDraft);
     if (Array.isArray(slits)) designDraft.slits=studioDesign.configuredSlits(designDraft);
@@ -7908,7 +7996,7 @@ function designStudio() {
   });
   function activateEditor(value) {
     mode.value=value;
-    if (value!=='view') angle.value=value==='fit'&&fitTarget==='back'?180:value==='seams'?(studioDesign.seams(designDraft).panelAngle??0):0;
+
     refreshEditor();
     const panel={seams:'seams',layers:'layers',sides:'fit'}[mode.value];
     if (panel) openDesignPanel(panel);
@@ -8093,7 +8181,7 @@ function designStudio() {
       updateGuide();
       return;
     }
-    if (field.name==='productionSize') {updateGuide();return;}
+    if (field.name==='productionSize') {updateGuide();refreshFitPreview();return;}
     const stitchKey=field.dataset.stitchField;
     if (stitchKey) {
       rememberInput(field);
@@ -8323,7 +8411,7 @@ function designStudio() {
     }
   }
   manualMode.onclick=()=>photoModeEnabled(false);
-  photoMode.onclick=()=>photoModeEnabled(true);
+  photoMode.onclick=()=>photoModeEnabled(photoOptions.hidden);
   cameraStop.onclick=()=>{
     stopCamera();
     photoStatus.textContent='';
@@ -8453,22 +8541,35 @@ function designStudio() {
       return;
     }
     stopCamera();
-    const {name:_,reference,...draft} = designDraft;
+    const {name:_,reference,...draft} = structuredClone(designDraft);
     const design={...draft,fabricSettings:fabricSettings(),layers:studioDesign.layers(designDraft),
       seams:studioDesign.configuredSeams(designDraft),fitAdjustments:activeDesignFit()};
     const item = {id:'design-'+createId(),...applyDesignFit(studioDesign.make(design,name,body()),body()),reference,
       fitReference:snapshotModelMeasurements(body())};
     item.measurements=designMeasurementSheet(item);
-    state.custom.push(item);
+    item.look=workspace.snapshot();
+    const previous=getPattern(scratch.saved);
+    if(previous&&JSON.stringify({...previous,id:item.id})===JSON.stringify(item))item.id=previous.id;
+    else {state.custom.push(item);scratch.saved=item.id;workspace.schedule()}
     showArchivedPatterns=false;
     if (event.submitter?.value==='order') state.orders.unshift(withProductionSize({
       id:'WO-'+String(state.next++).padStart(3,'0'),title:name,kind:'Construction',pattern:item.id,due:'',notes:['Fitted to '+body().name+'.',reference?'Check the design details against the reference photo.':'',design.details].filter(Boolean).join('\n'),done:[]
     },item,form.elements.namedItem('productionSize').value));
-    if (event.submitter?.value==='order') showNewOrders();
+
     save(event.submitter?.value==='order'?'Garment and work order saved':'Garment saved to Pattern Library');
-    designDraft = {...studioDesign.defaults(),name:'',reference:'',fitModelId:design.fitModelId};
-    location.hash=event.submitter?.value==='order'?'orders':'library';
+    if(event.submitter?.value==='order')workspace.openOrder(state.orders[0]);
   });
+  const dispose=atelier.mount(canvas,{prefix:'design',form,model:form.elements.fitModelId,draw:preview,preferences:scratch.camera,
+    onSave:()=>{Object.assign(scratch,{mode:mode.value,fitTarget,layer:layerTarget});workspace.data.design=designDraft;workspace.schedule()},
+    rotate:yaw=>{angle.value=yaw;preview()}});
+  const unbind=fitCleanup;
+  fitCleanup=()=>{dispose();unbind()};
+  workspace.editor(form,scratch);
+
+  if(scratch.panel)designTabs.find(btn=>!btn.hidden&&btn.dataset.designPanelTab===scratch.panel)?.click();
+  if(restored.mode&&[...mode.options].some(o=>o.value===restored.mode&&!o.disabled)){
+    mode.value=restored.mode;fitTarget=restored.fitTarget||'all';layerTarget=restored.layer||0;refreshEditor();
+  }
   refreshFitPreview();
 }
 
@@ -8621,7 +8722,7 @@ const basicVideos = [
 
 function basics() {
   view.innerHTML = heading('Sewing Basics','Learn your Brother CP2160F, work on your cutting board, and make your first project.') +
-    `<div class="actions tight"><button type="button" class="secondary" id="watch-sewing-videos">Watch sewing videos</button></div>
+    `    <div class="lesson-shortcuts"></div>
     <div class="lessons">${basicLessons.map((lesson,index) => `<details class="panel lesson"${index===0?' open':''}>
       <summary><h2>${escape(lesson.title)}</h2></summary>
       <p>${escape(lesson.result)}</p>
@@ -8631,17 +8732,21 @@ function basics() {
     <section class="section" id="sewing-videos" aria-labelledby="sewing-videos-title" tabindex="-1">
       <h2 id="sewing-videos-title">Sewing videos</h2>
       <div class="basic-videos">${basicVideos.map(([title,publisher,id])=>`<details class="panel basic-video" data-basic-video="${id}">
-        <summary><strong>${escape(title)}</strong><small>${escape(publisher)}</small></summary>
+        <summary><strong>Watch · ${escape(title)}</strong><small>${escape(publisher)} · YouTube</small></summary>
         <div class="basic-video-player"></div>
         <a class="basic-video-source" href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" aria-label="${escape(title)} on YouTube">Open on YouTube</a>
       </details>`).join('')}</div>
     </section>
     <p class="basics-resources"><a href="https://support.brother.com/g/b/manualtop.aspx?c=us&amp;lang=en&amp;prod=hf_cp2160feus" target="_blank" rel="noopener">Brother CP2160F manuals, setup diagrams and stitch chart</a></p>`;
   const library=view.querySelector('#sewing-videos');
-  view.querySelector('#watch-sewing-videos').onclick=()=>{
-    library.focus({preventScroll:true});
-    library.scrollIntoView({block:'start'});
-  };
+  const lessons=view.querySelectorAll('.lesson');
+  for(const [i,lesson] of lessons.entries()){
+    const button=document.createElement('button');button.className='secondary';
+    button.textContent=['Machine setup','Cutting','Seams','Practice'][i]||lesson.querySelector('h2').textContent;
+    button.onclick=()=>{lesson.open=true;lesson.scrollIntoView()};
+    view.querySelector('.lesson-shortcuts').append(button);
+  }
+  view.querySelector('.lessons').before(library);
   const videos=[...library.querySelectorAll('[data-basic-video]')];
   for (const video of videos) video.addEventListener('toggle',()=>{
     const player=video.querySelector('.basic-video-player');
@@ -8662,15 +8767,11 @@ let fitCleanup;
 function render() {
   fitCleanup?.();
   fitCleanup = undefined;
-  const route = location.hash.slice(1) || (window.matchMedia?.('(display-mode: standalone)').matches ? 'drape' : 'overview');
+  const route=workspace.route();
   const page = Object.hasOwn(titles,route)?route:'overview';
-  const section=page==='fitting'?'library':page;
-  document.querySelector('#page-name').textContent = titles[section];
-  for (const link of document.querySelectorAll('nav a')) {
-    if (link.hash === '#'+section) link.setAttribute('aria-current','page');
-    else link.removeAttribute('aria-current');
-  }
-  ({overview,drape:atelier.studio,design:designStudio,brand,library,fabrics:materialLibrary,orders,fitting,models,basics})[page]();
+  workspace.enter(page);
+  ({overview,design:designStudio,brand,library,fabrics:materialLibrary,orders,fitting,models,basics})[page]();
+  workspace.decorate(page);
   studioUnits.refresh(view);
 }
 document.addEventListener('click',event=>{
@@ -8684,39 +8785,44 @@ document.addEventListener('click',event=>{
       const order=state.orders.find(item=>item.id===button.dataset.orderId);
       const frame=button.dataset.previewFrame;
       const pattern=order?orderPreviewPattern(order,frame):getPattern(id);
-      showGarmentPreview(pattern,{size:frame==='after'?order?.size:undefined,modelId:order?.plan?.modelId});
+      if(!order&&modal.open)modal.close();
+      showGarmentPreview(pattern,{order,frame,size:frame==='after'?order?.size:undefined,modelId:order?.plan?.modelId});
       break;
     }
     case 'new': newOrder(id,undefined,button.hasAttribute('data-use-fit-model')?fitModel:undefined); break;
-    case 'pattern': patternDetails(getPattern(id)); break;
+    case 'pattern': if(previewDialog.open)previewDialog.close();patternDetails(getPattern(id)); break;
     case 'add-pattern': addPattern(); break;
-    case 'order-archive-toggle': showArchivedOrders=!showArchivedOrders;orders();break;
-    case 'archive-order': archiveItem('orders',id);if (modal.open) modal.close();render();break;
+    case 'order-archive-toggle': showArchivedOrders=!showArchivedOrders;render();break;
+    case 'archive-order': if(workspace.data.order===id)delete workspace.data.order;archiveItem('orders',id);if (modal.open) modal.close();render();break;
     case 'order': orderDetails(state.orders.find(o=>o.id===id)); break;
-    case 'edit-order': newOrder(undefined,state.orders.find(o=>o.id===id)); break;
+    case 'resume': orderDetails(state.orders.find(o=>o.id===id));modal.querySelector('[data-jump=steps]').click();break;
+    case 'fabric-info':workspace.fabricInfo(id);break;
+    case 'edit-order': workspace.bookmark();newOrder(undefined,state.orders.find(o=>o.id===id)); break;
     case 'fit': startFit(id); break;
     case 'upload-fabric': uploadFabric();break;
-    case 'fabric-archive-toggle': showArchivedFabrics=!showArchivedFabrics;materialLibrary();break;
-    case 'archive-fabric': archiveItem('fabrics',id);materialLibrary();break;
-    case 'drape-fabric':atelier.open({fabric:id});break;
-    case 'drape-model':atelier.open({model:id});break;
-    case 'fit-fabric': preferredFabric=id;startFit(fitPattern);break;
+    case 'fabric-archive-toggle': showArchivedFabrics=!showArchivedFabrics;render();break;
+    case 'archive-fabric': if(modal.open)modal.close();archiveItem('fabrics',id);render();break;
+    case 'apply-fabric':workspace.apply('fabric',id);break;
+    case 'apply-model':workspace.apply('model',id);break;
     case 'add-model': addModel(); break;
     case 'edit-model': addModel(getModel(id)); break;
-    case 'toggle-model-archive': showArchivedModels=!showArchivedModels;models();break;
-    case 'toggle-pattern-archive': showArchivedPatterns=!showArchivedPatterns;library();break;
-    case 'archive-model': archiveItem('models',id);models();break;
-    case 'archive-pattern': archiveItem('patterns',id);modal.close();library();break;
+    case 'toggle-model-archive': showArchivedModels=!showArchivedModels;render();break;
+    case 'toggle-pattern-archive': showArchivedPatterns=!showArchivedPatterns;render();break;
+    case 'archive-model': archiveItem('models',id);render();break;
+    case 'archive-pattern': archiveItem('patterns',id);modal.close();render();break;
     case 'archive-family': {
+      if(!confirm('Change archive status for every revision in this family?'))break;
       const family = getPattern(id).family;
       moveArchive('patterns',allPatterns().filter(item=>item.family===family).map(item=>item.id),isArchived('patterns',id));
       modal.close();
-      library();
+      render();
       break;
     }
-    case 'choose-model': startFit(fitPattern,id); break;
+
     case 'copy-design': {
+      workspace.keepDraft();
       const source = getPattern(id);
+      workspace.data.draft.camera={...source.look};
       const design=source.fit?.changes?designForFit(source.design,source.fit.changes):source.design;
       const {fabricName,material}=patternPreviewFabric(source);
       designDraft = {...studioDesign.defaults(design.model),...design,fitModelId:source.fit?.modelId || design.fitModelId || 'studio-form',name:source.name+' variation',reference:source.reference || ''};
@@ -8726,7 +8832,7 @@ document.addEventListener('click',event=>{
         designDraft.fabricSettings={gsm,cross,length,bend};
       }
       modal.close();
-      location.hash='design';
+      workspace.useDraft();
       break;
     }
       }
@@ -8735,9 +8841,9 @@ window.addEventListener('hashchange',()=>{
   if (previewDialog.open) previewDialog.close();
   if (modal.open) modal.close();
   render();
-  window.scrollTo(0,0);
+  workspace.position();
 });
-render();
+render();workspace.resume();
 
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(error => {

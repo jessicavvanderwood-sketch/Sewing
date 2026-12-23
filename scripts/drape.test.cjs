@@ -67,3 +67,10 @@ test('body contact stays outside the wearer during a pull and opposing gusts',()
     }
   }
 });
+test('camera changes retain cloth displacement and velocity',()=>{
+ const old=sample(),next=sample(),v=old.nodes.at(-1);
+ v.x+=.045;v.px+=.043;
+ next.inherit(old,{angle:0,tilt:0},{angle:0,tilt:0});
+ assert.equal(next.nodes.at(-1).x,v.x);
+ assert.equal(next.nodes.at(-1).px,v.px);
+});
