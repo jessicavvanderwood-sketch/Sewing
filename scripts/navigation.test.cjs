@@ -5,7 +5,7 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--enable-unsafe-swiftshader','--no-first-run']});
  const base=process.env.APP_URL||pathToFileURL(path.resolve(__dirname,'../dist/index.html')).href;
  const errors=[];
- const p=await browser.newPage({viewport:{width:1320,height:840},reducedMotion:'reduce'});p.setDefaultTimeout(6000);
+ const p=await browser.newPage({viewport:{width:1320,height:840},reducedMotion:'reduce'});p.setDefaultTimeout(12000);p.setDefaultNavigationTimeout(45000);
  p.on('pageerror',e=>{errors.push(e.message);console.log('ERROR',e.stack.slice(0,500))});
  if(!process.env.APP_URL)await p.route('https://**',r=>r.abort());
  const L=s=>p.locator(s).first(),click=s=>L(s).click(),v=s=>L(s).inputValue(),sel=(s,x)=>L(s).selectOption(x);

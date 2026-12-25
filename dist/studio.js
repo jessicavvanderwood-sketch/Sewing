@@ -94,7 +94,7 @@ const atelier=(()=>{
    <button data-control="test-pull">Pull test</button><button data-control="reset">Reset cloth</button></div>
    <details class="pressure-options" data-slip><summary>Slip &amp; support</summary>
    <label>Surface friction<select data-control="friction"><option value="auto">Match fabric</option><option value="0.12">Low · slippery</option><option value="0.45">Medium</option><option value="0.85">High · grippy</option></select></label>
-   <div data-control="shift" class="pressure-report"></div>
+   <div data-control="shift" class="pressure-report"></div><div data-control="comparison" class="pressure-report"></div>
    <button type="button" data-control="support-test">Test support</button>
    <label><input type="checkbox" data-control="reinforce"> ${preview?'Preview extra support':'Add reinforcement to work order'}</label>
    <p class="lab-note">Compare peak upper-edge movement with the same pull before and after adding support. Estimates are limited to small shifts. Check the basted garment while sitting and moving.</p></details>
@@ -103,6 +103,8 @@ const atelier=(()=>{
    <label>Body softness <output data-control="softness-out"></output><input data-control="softness" type="range" value="50"></label>
    <div data-control="loads" class="pressure-report"></div>
    <p class="lab-note">Preview a smaller garment over the bust, waist and hips. The percentages estimate fabric stretch. A warning marks stretch beyond the fabric setting. Test with a physical sample before cutting.</p>
+   <p class="lab-note">Compression is preview only. Review a separate base draft before cutting.</p>
+   <button type="button" data-control="make-block">Review base draft</button>
    <button type="button" data-control="relax">Reset compression</button></details>
    ${preview?'':portraitFields()}</div>`;
    const foot=document.createElement('div');
@@ -121,7 +123,8 @@ const atelier=(()=>{
    const tilt=document.getElementById(prefix+'-tilt');
    const size=preview?document.getElementById('preview-size'):form.elements.productionSize;
    let fan=!!v.fan,phase=0,scene,sim,grab,drag,mode='turn',raf,frames=0,test,wind=0,peak=0,alive=true;
-   let material,type,angle,pitch,prior,modelKey;
+   let material,type,angle,pitch,prior,modelKey,transfer;
+   let comparison={},comparisonKey,supportRun=false;
    function read(k){return $(k).type==='checkbox'?$(k).checked:$(k).value}
    function restore(k,value){if(value!=null)$(k)[$(k).type==='checkbox'?'checked':'value']=value}
    const keys=['grain','power','turbulent','direction','heat','zoom','lighting','reduction','softness','friction','reinforce'];
@@ -181,6 +184,8 @@ const atelier=(()=>{
        sync();
      }
      type=basePattern(p).id;material=analysis.material;
+     transfer={pattern:p,changes,body:b,reduction:+read('reduction'),size:size?.value,support:read('reinforce')};
+     $('make-block').disabled=!['top','dress','skirt','trousers'].includes(p.design?.model||type);
      analysis.studioZoom=+$('zoom').value/100;
      analysis.contact={reduction:+read('reduction'),softness:+read('softness'),grain:+read('grain')};
      analysis.sliding={friction:read('friction'),reinforce:read('reinforce')};
@@ -211,6 +216,12 @@ const atelier=(()=>{
        supportNote=studioUnits.text(scene.support.region+' · peak shift '+peak.toFixed(1)+' cm');
        if(peak>1)supportNote+=read('reinforce')?' · check fit on a sample':' · try reinforcement';
        $('shift').textContent=supportNote;
+       if(supportRun){
+         const side=read('reinforce')?'supported':'base';
+         comparison[side]=Math.max(comparison[side]||0,peak);
+         $('comparison').textContent=studioUnits.text('Same settings · base '+(comparison.base?.toFixed(1)??'—')+' cm / supported '+(comparison.supported?.toFixed(1)??'—')+' cm');
+         if(!test)supportRun=false;
+       }
      }
      $('report').textContent='Strain (99th percentile) '+(100*strain).toFixed(1)+'%  ·  Peak '+(peak*100).toFixed(1)+'%'+(supportNote?' · '+supportNote:'');
    }
@@ -293,9 +304,14 @@ const atelier=(()=>{
      if(!point){$('shift').textContent='No movable shell on this pattern.';return}
      const k=scene.scale/(1-point.z/3.7);
      grab=s.grip(scene.cx+k*point.x,scene.cy+k*point.y);
-     if(grab){test={time:0,support:true};run()}
+     if(grab){
+       const k=JSON.stringify([type,person().id,transfer?.pattern?.id,transfer?.changes,size?.value,field('pose').value,field('motion-progress').value,read('grain'),read('friction'),read('reduction'),read('softness'),angle,pitch,material?.name,material?.stretch,material?.weight,fan,read('power')]);
+       if(k!==comparisonKey){comparisonKey=k;comparison={}}
+       comparison[read('reinforce')?'supported':'base']=0;supportRun=true;test={time:0,support:true};run()
+     }
    };
    for(const k of ['reduction','softness'])$(k).oninput=draw;
+   $('make-block').onclick=()=>{if(transfer)cutRoom.open(null,transfer.pattern,transfer)};
    $('relax').onclick=()=>{$('reduction').value=0;$('softness').value=50;sync();draw()};
    $('reset').onclick=()=>{setFan(false);stop();raf=0;sim=null;choose(mode);draw()};
    $('zoom').oninput=draw;

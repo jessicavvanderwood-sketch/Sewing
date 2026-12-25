@@ -175,7 +175,7 @@ function archiveItem(key,id) {
   moveArchive(key,[id],isArchived(key,id));
 }
 const basePattern = pattern => patterns.find(base => base.id === (pattern.model || pattern.id)) || patterns[0];
-const canTryOn=pattern=>!pattern.external || pattern.tryOn;
+const canTryOn=pattern=>!pattern.nativeCut&&!pattern.repair&&(!pattern.external || pattern.tryOn);
 const hasSleeves = pattern => pattern.fit?.changes?.hasSleeves ?? Boolean(pattern.sleeves);
 function snapshotModelMeasurements(body) {
   const keys=[...Object.keys(sewingModels.dimensions),'name','profile','cup','braSize','braSystem','skin','scan','posture'];
@@ -606,6 +606,7 @@ function previewTrigger(pattern,art,attributes='',label='Preview in 3D') {
 }
 function library() {
   view.innerHTML = heading('Patterns','Open a style to try it on or read its guide.') + `<div class="toolbar"><label class="field">Search patterns<input id="pattern-search" type="search" placeholder="Search by style or cut"></label><label class="field">Garment type<select id="pattern-filter"><option value="">All garments</option>${[...new Set(patterns.map(p=>p.type))].map(type=>option(type,type)).join('')}</select></label><label class="field">Collection<select id="pattern-category"><option value="">All collections</option></select></label><button class="secondary" data-action="toggle-pattern-archive">${showArchivedPatterns?'Show active':'Show archive'}</button><button data-action="fresh">＋ New design</button><button class="secondary" data-action="add-pattern">Add pattern guide</button></div><p class="muted tight" id="pattern-count"></p><div class="patterns" id="patterns"></div><button class="secondary tight" id="more-patterns" hidden>Show more garments</button>`;
+  cutRoom.button(view.querySelector('.toolbar'));
   const search = document.querySelector('#pattern-search');
   const filter = document.querySelector('#pattern-filter');
   const container = document.querySelector('#patterns');
@@ -670,6 +671,10 @@ function orderPreviewPattern(order,frame) {
 function orderPreview(order) {
   const after=orderPreviewPattern(order,'after');
   if (!after) return '';
+  if (after.nativeCut&&order.draft) {
+    const d=cutRoom.build(order.draft),q=d.pieces[0],l=patternPlot.layout({...d,pieces:[q]});
+    return '<div class="wo-preview wo-reference cut-thumb">'+patternPlot.svg(l.a,l.w,l.h)+'</div>';
+  }
   if (!canTryOn(after)) return `<div class="wo-preview wo-reference"><span>${escape(after.cut)}</span></div>`;
   const before=orderKind(order)==='Tailoring'?orderPreviewPattern(order,'before'):null;
   const frames=[...(before && canTryOn(before)?[[before,'before','Before']]:[]),[after,'after',before?'After':'Garment preview']];
@@ -699,6 +704,7 @@ function orders() {
     <label class="field">Status<select id="order-status"><option value="">All statuses</option>${['Open','Queued','In progress','Complete'].map(status=>option(status,status,orderFilters.status)).join('')}</select></label>
     <button class="secondary" data-action="order-archive-toggle">${showArchivedOrders?'Show active':'Show archive'}</button><button data-action="new">＋ Blank order</button></div>
     <p class="muted tight" id="order-count"></p><div id="order-results" class="wo-grid"></div>`;
+  cutRoom.button(view.querySelector('.toolbar'));
   const search=view.querySelector('#order-search');
   const kind=view.querySelector('#order-kind');
   const status=view.querySelector('#order-status');
@@ -901,6 +907,7 @@ function patternDetails(pattern) {
   (modal.querySelector('#revision-picker')?.closest('label')||modal.firstElementChild).after(actions);
   const previewButton=modal.querySelector('[data-action=preview-garment]');
   if(previewButton)actions.prepend(previewButton);
+  cutRoom.button(actions,null,pattern);
   modal.scrollTop=0;
   modal.querySelector('#revision-picker')?.addEventListener('change',event=>patternDetails(getPattern(event.target.value)));
 }
@@ -1030,7 +1037,7 @@ function cutPieceFields(piece,materials) {
   return `<fieldset class="cut-piece"><legend>Pattern piece</legend><div class="fields tight">
     <label class="field">Piece name<input name="pieceName" maxlength="80" required value="${escape(piece.name||'')}" placeholder="e.g. Front bodice"></label>
     <label class="field">Material<select name="pieceMaterial">${Object.entries(materials).map(([id,label])=>option(id,label,piece.material||'main')).join('')}</select></label>
-    <label class="field">Number to cut<input type="number" name="quantity" min="1" max="30" step="1" value="${escape(piece.quantity??'')}"></label>
+    <label class="field">Number to cut<input type="number" name="quantity" min="1" max="400" step="1" value="${escape(piece.quantity??'')}"></label>
     <label class="field">Placement<select name="mode">${Object.entries(cutModes).map(([key,label])=>option(key,label,piece.mode)).join('')}</select></label>
     ${workLengthField('width','Paper piece width',piece.width)}${workLengthField('length','Paper piece length',piece.length)}
     ${workLengthField('grain','Grainline distance to selvage',piece.grain)}
@@ -1061,9 +1068,13 @@ function allowanceEditor(order,pattern,formId='allowance-form',estimate) {
             ${workLengthField('materialWidth:'+key,`Usable width for ${label}`,plan.materialWidths?.[key])}</div>`).join('')}</div>
         <label class="sleeve-choice"><input type="checkbox" name="oneWay"${plan.oneWay?' checked':''}> Keep nap or print in one direction</label>
         <p class="muted tight">Enter every piece for each fabric. Use the outer cutting dimensions with allowances included. For a cut-on-fold piece, enter the width from the fold to the widest edge.</p>
+        <div class="fields tight">
+          ${[['shrinkLength','Length shrinkage (%)',50],['shrinkWidth','Width shrinkage (%)',50],['reserve','Extra reserve (%)',100],['square','Squaring allowance (cm)',100]].map(([k,l,max])=>`<label class="field">${l}<input type="number" name="${k}" min="0" max="${max}" step="any" value="${Number(plan[k]??(k==='reserve'?10:0))}" ${k==='square'?'data-length-input':''}></label>`).join('')}
+        </div>
         <div id="cut-piece-fields">${(plan.pieces||[]).map(piece=>cutPieceFields(piece,materials)).join('')}</div>
         <template data-cut-piece-template>${cutPieceFields({},materials)}</template>
         <button type="button" class="secondary tight" id="add-cut-piece">Add pattern piece</button>
+        <label class="sleeve-choice"><input type="checkbox" name="listConfirmed"${plan.listConfirmed?' checked':''}> I checked every entered material against its complete pattern list, including all copies, facings and allowances.</label>
       </details>
       <details class="design-options" data-landmark-editor><summary>Distances between reference marks</summary>
         <p class="muted tight">Enter measurements from the indicated landmarks on your wearer, fitting sample or paper pattern. These replace model estimates in the drawings.</p>
@@ -1088,19 +1099,21 @@ function bindMeasurementEditor(container,onSave,savedPlan={}) {
   const planForm=container.querySelector('[data-work-measurements]');
   const cutList=planForm.querySelector('#cut-piece-fields');
   const materialRolls=[...planForm.querySelectorAll('[data-material-roll]')];
+  const unconfirm=()=>{planForm.elements.listConfirmed.checked=false};
+  planForm.addEventListener('input',e=>{if(e.target.name!=='listConfirmed')unconfirm()});
   function refreshRolls() {
     const selected=new Set([...cutList.querySelectorAll('[name=pieceMaterial]')].map(input=>input.value));
     for (const roll of materialRolls) roll.hidden=!roll.hasAttribute('data-material-estimated')&&!selected.has(roll.dataset.materialRoll)&&!roll.querySelector('input').value;
   }
   refreshRolls();
   planForm.querySelector('#add-cut-piece').onclick=()=>{
-    cutList.append(planForm.querySelector('[data-cut-piece-template]').content.cloneNode(true));
+    unconfirm();cutList.append(planForm.querySelector('[data-cut-piece-template]').content.cloneNode(true));
     studioUnits.refresh(cutList.lastElementChild);
     cutList.lastElementChild.querySelector('input').focus();
   };
   planForm.addEventListener('click',event=>{
     if (!event.target.matches('[data-remove-cut-piece]')) return;
-    event.target.closest('.cut-piece').remove();
+    unconfirm();event.target.closest('.cut-piece').remove();
     refreshRolls();
   });
   cutList.addEventListener('input',event=>{if (event.target.name==='pieceMaterial') refreshRolls();});
@@ -1124,7 +1137,9 @@ function bindMeasurementEditor(container,onSave,savedPlan={}) {
     const prefixed=(prefix,keys)=>Object.fromEntries(Object.entries(lengths(keys.map(key=>prefix+key))).map(([key,value])=>[key.slice(prefix.length),value]));
     const recordedLengths=lengths(Object.keys(workPlanLengths));
     const modelId=planForm.elements.namedItem('modelId')?(values.get('modelId')||undefined):savedPlan.modelId;
-    const plan={...savedPlan,...recordedLengths,modelId,layout:values.get('layout'),seamFinish:values.get('seamFinish'),
+    const plan={...savedPlan,...recordedLengths,modelId,generatedCut:false,listConfirmed:values.has('listConfirmed'),
+      shrinkLength:Number(values.get('shrinkLength')),shrinkWidth:Number(values.get('shrinkWidth')),
+      reserve:values.get('reserve')===''?10:Number(values.get('reserve')),square:studioUnits.lengthValue(planForm.elements.square)||0,layout:values.get('layout'),seamFinish:values.get('seamFinish'),
       materialWidths:prefixed('materialWidth:',materialRolls.map(roll=>roll.dataset.materialRoll)),
       landmarkDistances:prefixed('distance:',Object.keys(workDimensions.fields)),
       pocket:values.get('pocket'),oneWay:values.has('oneWay'),pocketReference:(values.get('pocketReference')||'').trim(),pieces};
@@ -1146,12 +1161,12 @@ function orderDetails(order,restore=false) {
   workspace.schedule();
   const original=getPattern(order.pattern);
   const pattern=withFitFigures({...original,...getOrderPattern(order)});
-  const referenceBody=pattern.fit||pattern.fitReference||pattern.design?.fitModelId||order.plan?.modelId
+  const referenceBody=pattern.nativeCut?null:pattern.fit||pattern.fitReference||pattern.design?.fitModelId||order.plan?.modelId
     ?garmentReference(pattern,order.plan?.modelId):null;
-  const measurementSheet=pattern.measurements||(referenceBody?fitMeasurementSheet(referenceBody,{hasSleeves:hasSleeves(pattern)},{},true,pattern,referenceBody):null);
+  const measurementSheet=pattern.nativeCut?{headings:['Measurement','Target'],make:true,rows:Object.entries(cutRoom.build(order.draft).targets).map(([k,n])=>['Finished '+k,n.toFixed(2)+' cm']),adjustments:[],targets:[]}:pattern.measurements||(referenceBody?fitMeasurementSheet(referenceBody,{hasSleeves:hasSleeves(pattern)},{},true,pattern,referenceBody):null);
   const measurements=dimensionedMeasurements(order,measurementSheet,referenceBody);
   const estimate=orderMaterialEstimate(order,pattern,referenceBody||undefined);
-  const recipe=workRecipe.prepare({pattern,order,measurements,estimate,kind:orderKind(order)});
+  const recipe=pattern.nativeCut?'':workRecipe.prepare({pattern,order,measurements,estimate,kind:orderKind(order)});
   const notes=order.notes || original?.design?.details;
   showDialog(order.title,`<div class="jumps">
     <button data-jump="steps">Continue sewing</button><button data-jump="materials">Materials</button><button data-jump="cut">Cutting</button><button data-jump="machine">Machine</button>
@@ -1159,15 +1174,20 @@ function orderDetails(order,restore=false) {
     <details><summary aria-label="Order actions">•••</summary><button class="secondary" data-action="archive-order" data-id="${order.id}">${isArchived('orders',order.id)?'Restore':'Archive'}</button></details></div>
     <div class="packet-summary">${orderPreview(order)}<div><strong>${escape(pattern.name)}</strong><p>${order.id} · ${escape(order.size||'As fitted')}</p>
     ${notes?`<p class="tight" style="white-space:pre-wrap">${escape(notes)}</p>`:''}${referenceLinks(original)}</div></div>
-    <details id="materials" class="packet" ${order.done.length?'':'open'}><summary>Materials & preparation</summary><p>${escape(pattern.fabric)}</p><p>${escape(pattern.tools)}</p>${workMaterials.render(estimate)}${recipe}${sewingVisuals.tools(pattern.tools)}</details>
+    <details id="materials" class="packet"><summary>Materials & preparation</summary><p>${escape(pattern.fabric)}</p><p>${escape(pattern.tools)}</p>${workMaterials.render(estimate)}${recipe}${sewingVisuals.tools(pattern.tools)}</details>
     <details class="packet" id="cut"><summary>Measurements & cutting</summary><p>Recheck your layout before cutting if measurements change.</p>${fitMeasurementTable(measurementSheet)}${allowanceEditor(order,pattern,'allowance-form',estimate)}${orderFigureSections(order,pattern,measurements)}</details>
     <details class="packet" id="machine"><summary>Brother machine setup</summary>${sewingVisuals.machineGuide()}${workFigures.machineActions()}</details>
     <h3 class="tight">Step checklist</h3><p id="order-progress" aria-live="polite">${order.done.length} of ${pattern.steps.length} steps completed</p>${workFigures.stepList(pattern,order,measurements)}`);
   workspace.packet(order,pattern,restore);
+  visualOrders.mount(modal,order,pattern);
   drawOrderPreviews(modal);
   workMaterials.bind(modal);
   bindMeasurementEditor(modal,settings=>{
     const openSections=new Set([...modal.querySelectorAll('.wo-allowances details[open] > summary')].map(summary=>summary.textContent));
+    if(order.build&&JSON.stringify(order.plan?.pieces)!==JSON.stringify(settings.plan?.pieces)){
+      for(const k of Object.keys(order.build))if(/^cut_/.test(k))delete order.build[k];
+      order.build.stage3=false;
+    }
     Object.assign(order,settings);
     save('Figure measurements saved');
     const scroll=modal.scrollTop;

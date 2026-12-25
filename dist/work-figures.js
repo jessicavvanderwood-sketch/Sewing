@@ -2335,10 +2335,10 @@ const workFigures = (() => {
     return `<ol class="${checklist?'check-list':'steps illustrated-steps'} wo-packet-steps">${pattern.steps.map((step,index)=>{
       const id=ids?.[index] || sewingVisuals.identify(step);
       const figure=sewingVisuals.figureParts(id);
-      const overview=forStep(step,id,figureOrder,{...pattern,measurements}) || (['fairyHem','hemContour'].includes(id)?'':actionPanel(figureOrder,id,figure?.[0]||'Pattern detail',step,id,measurements) || sewingVisuals.diagram(id));
+      const overview=pattern.nativeCut?sewingVisuals.diagram(id):forStep(step,id,figureOrder,{...pattern,measurements}) || (['fairyHem','hemContour'].includes(id)?'':actionPanel(figureOrder,id,figure?.[0]||'Pattern detail',step,id,measurements) || sewingVisuals.diagram(id));
       const text=checklist?`<label><input type="checkbox" value="${index}" ${order.done.includes(index)?'checked':''}><span><strong>${index+1}.</strong> ${escape(step)}</span></label>`:`<p>${escape(step)}</p>`;
-      const recipe=typeof workRecipe!=='undefined'?workRecipe.step?.({pattern,order:figureOrder,step,id,measurements})??'':'';
-      return `<li>${text}${overview}${recipe}${illustratedActions(step,id,index,figureOrder,measurements,pattern.design)}</li>`;
+      const recipe=!pattern.nativeCut&&typeof workRecipe!=='undefined'?workRecipe.step?.({pattern,order:figureOrder,step,id,measurements})??'':'';
+      return `<li>${text}${overview}${recipe}${pattern.nativeCut?'':illustratedActions(step,id,index,figureOrder,measurements,pattern.design)}</li>`;
     }).join('')}</ol>`;
   }
   function referenceSheet(reference,design,order={},measurements) {

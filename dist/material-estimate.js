@@ -41,22 +41,26 @@ const materialEstimate = (() => {
     const names=nameOptions(pattern,material);
     const materialId=piece=>Object.hasOwn(names,piece.material)?piece.material:'main';
     const entered=byMaterial(plan.pieces||[],materialId);
+    const clamp=(n,max)=>Math.max(0,Math.min(max,Number(n)||0));
+    const reserve=clamp(plan.reserve??10,100),waste=clamp(plan.square,100);
+    const shrinkX=clamp(plan.shrinkWidth,50),shrinkY=clamp(plan.shrinkLength,50);
     const boltWidth=materialId=>{
       const recorded=materialId==='main'?plan.usableWidth:plan.materialWidths?.[materialId];
       if (positive(recorded)) return recorded;
       return defaultWidths[materialId]??(positive(plan.usableWidth)?plan.usableWidth:defaultWidth);
     };
-    const widths=Object.fromEntries(Object.keys(names).map(id=>[id,boltWidth(id)]));
-    const approximate=tailoring||publisher?[]:materialPatterns.pieces({pattern,model,body,changes,allowances,plan,material,usableWidth:widths});
+    const widths=Object.fromEntries(Object.keys(names).map(id=>[id,boltWidth(id)*(1-(id==='main'?shrinkX:0)/100)]));
+    const approximate=pattern.nativeCut?pattern.cutRows||[]:tailoring||publisher?[]:materialPatterns.pieces({pattern,model,body,changes,allowances,plan,material,usableWidth:widths});
     const estimated=byMaterial(approximate,materialId);
-    const guide=allowGuide&&!entered.has('main')&&positive(pattern.materialGuideCm);
+    const guide=allowGuide&&positive(pattern.materialGuideCm)&&!shrinkX&&!shrinkY&&!waste&&reserve===10;
+    const total=(layout,id)=>Math.ceil(((layout.length+waste)*(1+reserve/100)/(1-(id==='main'?shrinkY:0)/100)-1e-7)/10)*10;
     const groups=[];
     const notes=[];
     const sources=new Set();
     let usesDefaultWidth=false;
     for (const id of Object.keys(names)) {
       const name=names[id];
-      if (id==='main'&&guide) {
+      if (id==='main'&&guide&&!entered.has(id)) {
         groups.push({id,name,widthCm:null,lengthCm:pattern.materialGuideCm,source:'guide',details:'The original guide gives this amount without a size or fabric width.'});
         continue;
       }
@@ -67,23 +71,29 @@ const materialEstimate = (() => {
       const basis=recorded?'pieces':'estimate';
       sources.add(basis);
       usesDefaultWidth ||= !positive(id==='main'?plan.usableWidth:plan.materialWidths?.[id]);
-      const layout=materialLayout.estimate({...plan,usableWidth:widthCm,pieces,layout:recorded?plan.layout:'single'});
-      if (!layout.ready) {
-        const incomplete=layout.missing.map(({piece})=>piece.name||'Unnamed piece');
-        const wide=layout.overflow.map(({piece,requiredWidth,availableWidth})=>
-          `${piece.name} needs ${Number(requiredWidth.toFixed(1))} cm across ${Number(availableWidth.toFixed(1))} cm of usable width in this layout.`);
-        const missing=incomplete.length?`Check cut quantities, dimensions and placement for ${incomplete.join(', ')}.`:'';
-        groups.push({id,name,widthCm,lengthCm:null,source:'unresolved',details:[missing,...wide].filter(Boolean).join(' ')});
-        continue;
-      }
-      // Include a small cutting and shrinkage reserve and round up to 10 cm.
-      const lengthCm=Math.ceil((layout.length*1.1-1e-7)/10)*10;
-      const details=recorded
-        ?size?`Uses the paper dimensions entered for this ${size} order. Include every piece cut from this fabric.`:'Include every piece cut from this fabric.'
-        :size?`Based on the saved fit graded to ${size}.`:'Based on the selected model and garment settings.';
-      groups.push({id,name,widthCm,lengthCm,source:basis,details,layout:recorded?layout:undefined});
+      const all=estimated.get(id)||[];
+      const estimateLayout=all.length?materialLayout.estimate({...plan,usableWidth:widthCm,pieces:all,layout:pattern.nativeCut?plan.layout:'single'}):null;
+      const baseline=id==='main'&&guide?pattern.materialGuideCm:estimateLayout?.ready?total(estimateLayout,id):null;
+      const layout=recorded?materialLayout.estimate({...plan,usableWidth:widthCm,pieces,layout:plan.layout}):estimateLayout;
+      const missing=all.map(p=>p.quantity+' × '+p.name);
+      const exact=!pattern.nativeCut||all.every(p=>recorded?.some(q=>q.name===p.name&&q.quantity>=p.quantity&&q.mode===p.mode&&q.width>=p.width-.01&&q.length>=p.length-.01));
+      const generated=pattern.nativeCut&&plan.generatedCut&&recorded&&all.length===recorded.length&&all.every((p,i)=>['name','mode','quantity','width','length'].every(k=>p[k]===recorded[i][k]));
+      const confirmed=!!recorded&&(plan.listConfirmed===true||generated)&&layout.ready&&!layout.notes.length&&exact&&!pieces.some(q=>q.mode==='pair'&&q.quantity%2);
+      const subtotal=recorded&&layout.ready?total(layout,id):null;
+      const errors=layout.missing.map(({piece})=>'Complete dimensions, quantity and placement for '+(piece.name||'unnamed piece')+'.')
+        .concat(layout.overflow.map(({piece,requiredWidth,availableWidth})=>piece.name+' needs '+Number(requiredWidth.toFixed(1))+' cm across '+Number(availableWidth.toFixed(1))+' cm of usable width.'));
+      if(!exact&&recorded)errors.push('The cutting list no longer covers all drafted pieces. Restore sizes and copy counts or make a new revision.');
+      if(layout.notes.length||pieces.some(q=>q.mode==='pair'&&q.quantity%2))errors.push('Check odd quantities for mirrored pairs.');
+      const partial=recorded&&!confirmed;
+      const details=errors.join(' ')||(partial?'Reconcile all parts in the cutting list before buying fabric.':
+        generated?'Generated from this draft. Check the full-size sample before buying.':recorded?'Confirmed cutting list. Compare against the whole garment before buying.':
+        size?'Based on the saved fit graded to '+size+'.':'Based on the selected model and garment settings.');
+      groups.push({id,name,widthCm,baseline,subtotal,expected:missing,partial:!!partial,
+        lengthCm:confirmed?subtotal:!recorded&&layout.ready?baseline:null,
+        source:partial?'partial':!layout.ready?'unresolved':basis,details,
+        generated:!!generated,layout:confirmed?layout:undefined});
     }
-    if (sources.size) notes.push('Calculated amounts include a 10% reserve and round up to the next 10 cm. Allow extra for matching stripes, plaids or large repeats and for fabric with higher shrinkage.');
+    if(sources.size)notes.push('Reserve '+reserve+'% plus '+waste+' cm to square each cut. Main fabric shrinkage '+shrinkY+'% along and '+shrinkX+'% across. Quantities round up to 10 cm. Add extra for matching repeats.');
     if (usesDefaultWidth) notes.push('Enter the usable width between the selvages for each material. The estimate shows the assumed width where a width is missing.');
     if (sources.has('estimate')) notes.push('Garment-based estimates use approximate grain-aligned rectangles. Check the amount with your full-size paper pieces before buying or cutting.');
     if (sources.has('pieces')) notes.push('Enter the outside cutting dimensions, including any allowances. The estimate keeps the grain direction of each piece.');

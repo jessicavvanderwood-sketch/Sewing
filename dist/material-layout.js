@@ -65,7 +65,7 @@ const materialLayout = (() => {
       const fields=[];
       if (!width) fields.push('width');
       if (!length) fields.push('length');
-      if (!Number.isSafeInteger(quantity)) fields.push('quantity');
+      if (!Number.isSafeInteger(quantity)||quantity>10000) fields.push('quantity');
       const row={rowIndex,piece};
       if (fields.length) {
         missing.push({...row,fields,reason:'piece-measurements'});

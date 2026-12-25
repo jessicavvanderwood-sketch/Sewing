@@ -2,6 +2,7 @@
 
 const workMaterials = (() => {
   const sourceLabels={
+    partial:'Incomplete cutting list',
     pieces:'Recorded cut pieces',
     estimate:'Garment-based estimate',
     guide:'Pattern guide',
@@ -52,10 +53,15 @@ const workMaterials = (() => {
       const source=Object.hasOwn(sourceLabels,group.source)?group.source:'unresolved';
       const quantity=supplied(group.lengthCm)
         ?`<p class="wo-material-quantity">${purchaseUnit(group.lengthCm,91.44)} yd · ${purchaseUnit(group.lengthCm,100)} m</p>`
-        :'<p class="wo-material-issue">Quantity to confirm</p>';
+        :group.partial?'<p class="wo-material-issue">Partial list · purchase total on hold</p>':'<p class="wo-material-issue">Quantity to confirm</p>';
+      const comparison=group.partial||!group.generated&&group.subtotal!=null?
+        '<div class="yard-compare">'+(group.baseline?'Whole garment estimate <b>'+purchaseUnit(group.baseline,100)+' m</b>':'Whole garment amount unknown')+
+        (group.subtotal?' · Entered subtotal <b>'+purchaseUnit(group.subtotal,100)+' m</b>':'')+
+        (group.subtotal&&group.baseline&&group.subtotal<group.baseline?'<p class="wo-material-issue">Below the estimate. Check for missing parts.</p>':'')+
+        (group.expected?.length?'<details open><summary>Check against planned pieces</summary>'+group.expected.map(escape).join(' · ')+'</details>':'')+'</div>':'';
       const width=supplied(group.widthCm)?`<p class="wo-material-width">Usable width ${number(group.widthCm)} cm</p>`:'';
       return `<article class="wo-material-card" data-material-source="${source}">
-        <h4>${escape(group.name||'Fabric')}</h4>${quantity}${width}
+        <h4>${escape(group.name||'Fabric')}</h4>${quantity}${comparison}${width}
         ${source!=='unresolved'?`<p class="muted">${sourceLabels[source]}</p>`:''}
         ${group.details?`<p>${escape(group.details)}</p>`:''}</article>`;
     }).join('');
