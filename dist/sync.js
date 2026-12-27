@@ -145,6 +145,15 @@ async function sync(force=false){
    status('Sync paused',e.message?.startsWith('Studio: ')?e.message.slice(8):'Could not sync. Check the connection and browser storage. Retrying automatically.');
  }finally{busy=false}
 }
+function placeButton(){
+ const home=document.querySelector('#view .hero-link[data-action="fresh"]');
+ if(home){if(home.nextElementSibling!==button)home.after(button)}
+ else if(!button.isConnected)document.querySelector('.header-actions').prepend(button);
+}
+if(typeof MutationObserver!=='undefined'){
+ new MutationObserver(placeButton).observe(document.getElementById('view'),{childList:true});
+ placeButton();
+}
 button.onclick=()=>panel.showModal();
 $('close').onclick=()=>panel.close();
 $('connect').onclick=async()=>{
