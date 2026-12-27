@@ -1,0 +1,26 @@
+#design-room{width:min(1050px,97vw);max-width:none;max-height:95dvh;padding:20px;background:var(--paper);color:var(--ink);border:none;border-radius:22px;overscroll-behavior:contain}
+#design-room::backdrop{background:#1c291a99}
+.ai-title,.ai-sendbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.ai-title h2,#design-room h3{margin:0}
+.ai-layout{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(240px,1fr);gap:14px}
+.ai-layout>section{background:white;padding:16px;border-radius:16px;min-width:0;overflow-wrap:anywhere}
+#design-room textarea{display:block;resize:vertical;font:16px var(--sans);border:1px solid var(--line);border-radius:13px;padding:12px;width:100%;margin:12px 0}
+#design-room details, .quick-fit{padding:9px 0;border-top:1px solid var(--line);margin-top:10px}
+#design-room summary,.quick-fit summary{cursor:pointer;font-weight:600;color:var(--red);padding:6px 0}
+#design-room a{text-decoration:underline}
+.ai-side{max-height:74dvh;overflow:auto}
+#ai-messages{height:36dvh;overflow:auto;line-height:1.5;padding:8px 0;white-space:pre-wrap}
+#ai-messages .ask{margin-left:12%;background:var(--linen);border-radius:14px;padding:12px}
+#ai-messages .changes{color:var(--red);font-weight:600}
+#design-room small,.quick-fit small{display:block;color:#59604e;font-size:13px;line-height:1.45}
+#ai-tree{overflow:auto;max-height:36dvh;margin-bottom:12px}
+#ai-tree section{border-left:1px solid #97aa83;padding-left:8px;min-width:145px}
+#ai-tree button{display:block;text-align:left;width:100%;margin:4px 0}
+#ai-tree button[aria-current=true]{background:#e1ebcf;border-color:var(--sage)}
+.quick-fit button,#ai-recipes button,#design-room details button{margin:3px 4px 3px 0;font-size:13px;min-height:40px;padding:7px 11px}
+.quick-fit{width:100%}.quick-fit[open]{max-height:30dvh;overflow:auto}
+#design-ai{width:100%;margin:0 0 10px;min-height:44px}
+.f-launch .ai-start{background:#405530;color:#fff}.ai-start small{color:#eef3de}
+@media(min-width:1101px){.f-launch{grid-template-columns:repeat(5,1fr)}}
+@media(max-width:1100px){.f-launch .ai-start{grid-column:1/-1}.quick-fit button{min-height:44px}}
+@media(max-width:720px){.ai-layout{grid-template-columns:1fr}#design-room{padding:10px}.ai-side{max-height:none}.ai-title h2{font-size:22px}}

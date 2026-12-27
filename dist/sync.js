@@ -13,7 +13,7 @@ function merge(base,local,remote){
  lib.archive={};
  for(const key of ['models','patterns','fabrics','orders'])lib.archive[key]=set(before.archive?.[key],here.archive[key],there.archive[key]);
  lib.projectNotes=map(before.projectNotes,here.projectNotes,there.projectNotes);
- for(const key of ['custom','orders','models','fabrics','sketches']){
+ for(const key of ['custom','orders','models','fabrics','sketches','checkpoints','recipes','consultations']){
    const byId=items=>new Map((items||[]).map(x=>[x.id,x]));
    const b=byId(before[key]),l=byId(here[key]),r=byId(there[key]);
    const rows=lib[key]=[];
@@ -73,16 +73,32 @@ async function request(token,path='',options={}){
  const response=await fetch(endpoint+path,{...init,cache:'no-store',redirect:'error',credentials:'omit',
    signal:AbortSignal.timeout(30000),
    headers:{Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json',Authorization:'Bearer '+token,...(init.body?{'Content-Type':'application/json'}:{})}});
- if(response.status===404&&path===file&&!init.method)return null;
+ if(response.status===404&&(path===file||path.startsWith('/contents/consultations/'))&&!init.method)return null;
  if(response.status===409||response.status===422)fail('Another save may have arrived. Retrying shortly.');
  if(!response.ok)fail(response.status===403||response.status===401||response.status===404?'Check the private repository, token expiry and Contents read/write access.':'GitHub returned '+response.status+'. Your local files remain here.');
- return response.json();
+ return response.status===204?null:response.json();
 }
 async function verify(token){
  const info=await request(token);
  if(info.private!==true||info.full_name!==repo||!info.permissions?.push)fail('Use the private Sewing-Private repository with write access.');
  return info;
 }
+window.studioConsult=async (id,brief)=>{
+ if(!/^[a-f0-9-]{36}$/.test(id))fail('Invalid design request.');
+ const link=await storage('link');
+ if(!link)fail('Connect this device with Sync on Home first.');
+ const {token}=link;
+ if(brief){
+   const info=await verify(token);
+   if(info.id!==link.id)fail('Check your private repository.');
+   await request(token,'/dispatches',{method:'POST',body:JSON.stringify({event_type:'sewing-design-v1',client_payload:{id,brief}})});
+   return;
+ }
+ const doc=await request(token,'/contents/consultations/'+id+'.json');
+ if(!doc)return null;
+ return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(doc.content),c=>c.charCodeAt(0))));
+};
+
 function encode(data){
  const bytes=new TextEncoder().encode(JSON.stringify(data));let s='';
  for(let i=0;i<bytes.length;i+=16384)s+=String.fromCharCode(...bytes.subarray(i,i+16384));
