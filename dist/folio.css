@@ -1,0 +1,59 @@
+:root{--ink:#222a1b;--sage:#475937;--red:#465b32;--paper:#f4f5ef;--line:#d9dece;--rose:#e6ecdc;--linen:#e9eddf;--white:#fffefa;--muted:#646d5e;--sans:-apple-system,BlinkMacSystemFont,'DM Sans',system-ui,sans-serif;--serif:Georgia,serif;accent-color:#596a3a}
+body{background:var(--paper);-webkit-font-smoothing:antialiased}
+aside{background:#293421;color:#fffefa}
+aside .sublogo,aside .profile small,nav small{color:#c4cfb5}
+nav a[aria-current=page],nav a:hover,nav a.in-library{background:#475839;color:white;border-radius:13px}
+.workspace>header{background:#f7f9f1f2;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.card,.stat,.hero,.viewer{border-radius:19px}
+button,.button,select,input:not([type=range]){border-radius:11px}
+.hero #sew-sync{margin:8px;background:#f5f7eb;color:#374928}
+.f-launch{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+.f-launch button{display:grid;align-content:center;justify-content:start;text-align:left;background:#fffefa;border:1px solid var(--line);border-radius:17px;min-height:84px;padding:16px;color:#39482d;gap:5px;box-shadow:0 3px 14px #32391905}
+.f-launch button:first-child{background:#e4ebd7}
+.f-launch button:hover{background:#d8e2c7}
+.f-launch b{font-size:17px;font-weight:600;letter-spacing:-.035em}
+.f-launch small,.f-card small,#f-msg{color:#5e6b52;font-size:13px;font-weight:400}
+#folio{margin:auto;color:var(--ink);border:none;background:var(--paper);border-radius:23px;width:min(960px,96vw);max-width:none;max-height:95dvh;padding:0 20px 20px;overscroll-behavior:contain}
+#folio::backdrop{background:#18221080;backdrop-filter:blur(6px)}
+#folio.drawing[open]{display:flex;flex-direction:column;height:95dvh;width:min(1360px,98vw);overflow:hidden}
+.f-head,.f-tools{display:flex;align-items:center;gap:8px;padding:10px 0}
+.f-head{justify-content:space-between;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:2}
+.f-head strong{font:26px Georgia,serif;letter-spacing:-.04em}
+.f-tools{flex-wrap:wrap}
+#folio label{display:flex;gap:6px;align-items:center;font-size:14px}
+#folio button,#folio select,#folio input{min-height:42px;font-size:15px}
+#folio input,#folio select{padding:8px;border:1px solid var(--line);min-width:0;background:white;color:var(--ink)}
+#folio input[type=range]{width:96px;padding:0}
+#folio input[type=color]{padding:4px;width:44px}
+#folio input[type=checkbox]{min-height:20px;width:20px}
+#folio #f-name{width:160px}
+#folio button{padding:8px 13px}
+#folio button[aria-pressed=true]{background:#9f4935;color:white}
+.f-page{background:#dce1d4;overflow:hidden;min-height:0;flex:1;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;border-radius:16px;container-type:size}
+#folio .f-page canvas{width:min(100cqw,75cqh);height:min(133.333cqw,100cqh);touch-action:none;box-shadow:0 8px 24px #232a1920;max-width:none;cursor:crosshair}
+#f-msg{padding-top:9px}
+.f-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))}
+.f-card{padding:17px;background:white;border:1px solid var(--line);border-radius:16px;overflow-wrap:anywhere}
+#folio .f-card label{align-items:stretch;flex-direction:column;margin-bottom:12px}
+.f-card progress{width:100%}
+.f-card h3{margin:6px 0 14px}
+.f-card canvas{height:122px;width:auto;display:block;margin:0 auto 12px}
+#f-results details{margin-top:10px}#f-results summary{cursor:pointer;padding:6px}
+#f-results button{display:block;margin-top:7px;text-align:left}
+.f-roll{border-radius:14px;padding:14px;color:#283721;background:#e9eedf;margin:10px 0}
+.f-roll p{margin:4px 0}.f-roll b{font-size:18px}#roll-totals{padding:6px 0}
+.loom-tools,.loom-camera{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}
+.loom-tools>*,.loom-camera>*{flex-shrink:0;white-space:nowrap}
+.loom-camera [role=status]{white-space:normal;min-width:110px;flex-shrink:1}
+@media(pointer:coarse),(max-width:1100px){
+ .loom-tools button,.loom-camera button,.cut-actions button,.f-tools button,#sew-sync,nav a{min-height:44px;min-width:44px}
+ .loom-tools button,.loom-camera button{font-size:13px;padding:8px 12px}
+ .loom-tools,.loom-camera{padding:6px;gap:6px}
+ .viewer input[type=range],input[type=range]{min-height:34px}
+ #folio input,#folio select,.cut-fields input,.field input,.field select{font-size:16px}
+ .f-launch{grid-template-columns:repeat(2,1fr);gap:8px}
+ .f-launch button{min-height:68px;padding:12px}
+ #folio{padding:0 12px 12px}
+}
+@media(max-height:620px){#folio.drawing .f-tools{flex-wrap:nowrap;overflow:auto;flex-shrink:0}#folio.drawing .f-tools>*{flex:none;white-space:nowrap}.f-head{padding:3px}}
+@media print{.f-launch,#sew-sync,.f-roll{display:none}}

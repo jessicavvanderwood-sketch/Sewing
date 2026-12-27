@@ -68,6 +68,7 @@ const cutRoom=(()=>{
    const old=source?.plan||{};
    const plan={usableWidth:old.usableWidth||140,materialWidths:old.materialWidths,oneWay:old.oneWay,shrinkLength:old.shrinkLength,shrinkWidth:old.shrinkWidth,reserve:old.reserve??10,square:old.square,modelId:p.modelId,
      pieces:drafting.rows(d),layout:'single',generatedCut:true,listConfirmed:false,...(['skirt','aline'].includes(p.style)?{zipperOpening:p.zip}:{})};
+   if(p.rollWidth)Object.assign(plan,{usableWidth:p.rollWidth*2.54,shrinkLength:p.rollLoss,shrinkWidth:p.rollLoss,reserve:p.rollExtra});
    const order={id,pattern:snapshot.id,snapshot,title:name+' · R'+p.revision,kind:'Construction',draft:structuredClone(p),size:p.size||'Custom',parent:source?.id,updated:Date.now(),done:[],plan,
      notes:[source?'From '+source.id:'',p.source,'Test block · confirm scale and sew a sample before cutting final fabric.'].filter(Boolean).join('\n')};
    state.orders.unshift(order);save('New cutting order saved');return order;
@@ -97,6 +98,8 @@ const cutRoom=(()=>{
      p.source+=' · Preview transfer · '+p.negative+'% reduction on supported girths. Confirm the finished targets.';
      p.support=transfer.support;
    }
+   p.rollWidth??=+(order?.plan?.usableWidth?order.plan.usableWidth/2.54:58).toFixed(3);
+   p.rollLoss??=order?.plan?.shrinkLength??3;p.rollExtra??=order?.plan?.reserve??10;
    const root=dialog('cut-room','Draft and print'),$=s=>root.querySelector(s);
    let pieceId='',point=0,d,selection,paper='Letter',changed=false,source=order;
    const number=(k,min=0,max=400)=>'<label>'+escape(label(k))+'<input data-key="'+k+'" type="number" min="'+min+'" max="'+max+'" step="'+(['pockets','qty'].includes(k)?1:'any')+'" required value="'+(k.match(/^f\d$/)?p.fingers[k[1]]:p[k])+'"><small>'+escape(p.sources?.[k]||'')+'</small></label>';
@@ -111,6 +114,8 @@ const cutRoom=(()=>{
      '<div class="cut-fields">'+keys.map(k=>number(k,/Ease|^length[LR]$/.test(k)?-25:0,k==='dartPosition'?100:400)).join('')+'</div>'+
      (['skirt','aline'].includes(p.style)?'<label><input type="checkbox" id="split-dart" '+(p.splitDart?'checked':'')+'> Divide each dart in two</label>':'')+
      ((drafting.hand.includes(p.style)||drafting.feet.includes(p.style)&&p.style!=='gaiter')?'<details><summary>Left and right overrides</summary><p>Blank uses the shared measurement. A side value replaces any length adjustment.</p>'+keys.filter(k=>['hand','thumbGirth','palm','f0','f1','f2','f3','foot','ball','instep','ankle','calf','heel'].includes(k)).map(k=>'<div class="cut-fields">'+['L','R'].map(s=>'<label>'+s+' · '+label(k)+'<input type="number" min="0.5" max="100" step="any" data-side="'+s+'" data-measure="'+k+'" value="'+(p.sides?.[s]?.[k]||'')+'"></label>').join('')+'</div>').join('')+'</details>':'')+
+     '<div class="cut-actions"><button type="button" data-seam="0.9525">⅜″ seam</button><button type="button" data-seam="1.5875">⅝″ seam</button><button type="button" data-seam="1">1 cm seam</button></div>'+
+     '<small>Presets change the standard seam only. Review hems and edge overrides.</small>'+
      '<details open><summary>Cut & finish</summary><div class="cut-fields">'+number('seam',0,12)+number('hem',0,12)+number('negative',0,35)+number('qty',1,100)+
      number('pockets',0,6)+(p.pockets?number('pocketWidth',2)+number('pocketHeight',2):'')+'</div>'+
      (['aline','skirt','tote','pouch','crop','leotard'].includes(p.style)?'<label><input id="lined" type="checkbox" '+(p.lining?'checked':'')+'> Add lining</label>':'')+'</details>'+
@@ -120,6 +125,11 @@ const cutRoom=(()=>{
      '<label>Project<input id="draft-title" maxlength="80" value="'+escape(p.title||'')+'" placeholder="'+escape(drafting.styles[p.style])+'"></label>'+
      '<label>Size label<input id="draft-size" value="'+escape(p.size||'Custom')+'" maxlength="18"></label></section>'+
      '<section class="cut-board"><div class="cut-actions"><select id="active-piece" aria-label="Piece to export"></select>'+btn('edit','Points & edges')+btn('project','Project')+(['skirt','aline'].includes(p.style)?btn('joined','Joined 3D'):'')+'</div>'+
+     '<div class="f-roll"><strong>Fabric to buy</strong><div class="cut-fields">'+
+     '<label>Usable width · in<input type="number" min="6" max="190" step="any" id="roll-in" value="'+(+p.rollWidth||58)+'"></label>'+
+     '<label>Shrinkage · %<input type="number" min="0" max="40" step="any" id="roll-loss" value="'+(p.rollLoss??3)+'"></label>'+
+     '<label>Extra · %<input type="number" min="0" max="100" step="any" id="roll-extra" value="'+(p.rollExtra??10)+'"></label></div>'+
+     '<div role="status" id="roll-totals"></div><small>All pieces · single layer, same width for each material. Both axes shrink. Buy to the next ¼ yd. Check print matching separately.</small></div>'+
      '<div id="draft-view"></div><div class="cut-key"><b>━ Cut</b><b>┄ Sew</b><b>━ Marks</b><b>↕ Grain</b></div>'+
      '<div id="point-editor"></div><div id="checks" role="status"></div>'+
      '<div class="export50"><div class="cut-actions"><select aria-label="Paper" id="paper">'+opt({Letter:'US Letter',A4:'A4',A0:'A0'},paper)+'</select>'+btn('test','Scale test')+btn('pdf','Full-size PDF',true)+btn('svg','SVG')+btn('dxf','DXF')+'</div>'+
@@ -142,6 +152,18 @@ const cutRoom=(()=>{
     const l=patternPlot.layout(selection,150);
     if(p.changes&&Object.values(p.changes).length>0&&d.pieces.some(q=>q.ps.some(pt=>pt.some(n=>!Number.isFinite(n)))))d.errors.push('Invalid point data.');
     const invalid=root.querySelector('.cut-controls input:invalid');if(invalid)d.errors.unshift('Review '+invalid.parentElement.firstChild.textContent+'.');
+    const receipt=$('#roll-totals');
+    if([...root.querySelectorAll('.f-roll input')].some(i=>!i.value||!i.validity.valid))d.errors.push('Check roll width, shrinkage and extra fabric.');
+    try{
+      const roll=+$('#roll-in').value,loss=1-$('#roll-loss').value/100,extra=1+$('#roll-extra').value/100;
+      if(d.errors.length||!d.pieces.length||[...root.querySelectorAll('.f-roll input')].some(i=>!i.value||!i.validity.valid))throw Error('Review measurements and roll details first.');
+      receipt.innerHTML=[...new Set(d.pieces.map(q=>q.material))].map(mat=>{
+        const fit=patternTools.nest(d.pieces.filter(q=>q.material===mat),roll*2.54*loss);
+        const yards=Math.ceil(fit.length*extra/loss/91.44*4)/4;
+        if(!Number.isFinite(yards)||yards<=0)throw Error('Check pattern dimensions.');
+        return '<p>'+escape(mat)+' · <b>'+yards+' yd</b> ('+(yards*.9144).toFixed(2)+' m) · '+fit.placed.length+' pieces</p>'
+      }).join('')
+    }catch(err){receipt.textContent=err.message}
     $('#draft-view').innerHTML=Number.isFinite(l.h+l.w)&&l.w*l.h>0?patternPlot.svg(l.a,l.w,l.h):'Enter all dimensions.';
     if(!q&&d.pieces.length&&d.pieces.length<35){
       const maxH=Math.max(...d.pieces.map(z=>z.bounds.h));
@@ -175,6 +197,10 @@ const cutRoom=(()=>{
    }
    root.oninput=e=>{
      const el=e.target,k=el.dataset.key;
+     if(el.id.startsWith('roll-')){
+       p.rollWidth=+$('#roll-in').value;p.rollLoss=+$('#roll-loss').value;p.rollExtra=+$('#roll-extra').value;
+       changed=true;refresh();return;
+     }
      if(k){
        if(/^f\d$/.test(k))p.fingers[k[1]]=+el.value;
        else {p[k]=+el.value;p.sources[k]='Edited';el.nextElementSibling.textContent='Edited'}
@@ -190,6 +216,9 @@ const cutRoom=(()=>{
    };
    root.onchange=e=>{if(e.target.dataset.key==='pockets')renderRoom()};
    root.onclick=e=>{
+    if(e.target.dataset.seam){
+      const field=$('[data-key="seam"]');field.value=e.target.dataset.seam;field.dispatchEvent(new Event('input',{bubbles:true}));return;
+    }
     const part=e.target.closest('[data-part]');if(part){pieceId=part.dataset.part;point=0;refresh();return}
     const op=e.target.closest('button')?.dataset.do;if(!op)return;
     const name=p.style+'-R'+p.revision+(pieceId?'-'+pieceId:'');

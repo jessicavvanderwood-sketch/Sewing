@@ -12,7 +12,8 @@ function merge(base,local,remote){
  lib.next=Math.max(here.next,there.next);
  lib.archive={};
  for(const key of ['models','patterns','fabrics','orders'])lib.archive[key]=set(before.archive?.[key],here.archive[key],there.archive[key]);
- for(const key of ['custom','orders','models','fabrics']){
+ lib.projectNotes=map(before.projectNotes,here.projectNotes,there.projectNotes);
+ for(const key of ['custom','orders','models','fabrics','sketches']){
    const byId=items=>new Map((items||[]).map(x=>[x.id,x]));
    const b=byId(before[key]),l=byId(here[key]),r=byId(there[key]);
    const rows=lib[key]=[];
@@ -126,7 +127,7 @@ async function sync(force=false){
      previous=stamp;last=Date.now();pending=true;status('Updates ready','Finish your edits and return Home to merge changes.');return;
    }
    pending=false;
-   if(incoming)await storage('undo',raw);
+   if(incoming){await storage('undo',raw);if(typeof folio!=='undefined')await folio.backup(true)}
    let revision=meta?.sha;
    if(!equal(next,cloud)){
      const result=await request(token,file,{method:'PUT',body:JSON.stringify({message:'Save sewing studio',content:encode({version:1,...next}),sha:revision})});

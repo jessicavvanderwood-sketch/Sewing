@@ -81,11 +81,13 @@ const atelier=(()=>{
    const v=preferences;
    bar.innerHTML=`<div class="loom-tools">
     <button data-control="turn">Rotate</button><button data-control="pull">Pull cloth</button>
-    <button data-control="gust">Gust</button><button data-control="fan">Start wind</button>
+    <button type="button" data-control="trace">Sketch</button><button data-control="gust">Gust</button><button data-control="fan">Start wind</button>
     <button data-control="settings" aria-expanded="false">Options</button>
     <button data-control="expand" title="Expand viewer" aria-label="Expand viewer">⛶</button>
    </div><div class="loom-options" hidden>
-   <div class="wind"><label>Strength <output data-control="power-out"></output><input data-control="power" type="range" value="40"></label>
+   <div class="wind">
+   <label>Cloth preview<select data-control="cloth"><option value="actual">Project fabric</option><option value="silk">Silk · 60 gsm</option><option value="linen">Linen · 165 gsm</option><option value="denim">Denim · 360 gsm</option><option value="knit">Jersey · 190 gsm</option></select></label>
+   <label>Wind scene<select data-control="weather"><option value="">Custom</option><option value="breeze">Soft breeze</option><option value="walk">Walk into wind</option><option value="cross">Crosswind</option></select></label><label>Strength <output data-control="power-out"></output><input data-control="power" type="range" value="40"></label>
    <label>Direction<select data-control="direction"><option value="0">From left</option><option value="180">From right</option><option value="90">From behind</option><option value="-90">From front</option></select></label>
    <label><input type="checkbox" data-control="turbulent" checked> Vary gusts</label>
    <label>Grain<select data-control="grain"><option value="0">Straight</option><option value="45">Bias · 45°</option><option value="90">Crossgrain</option></select></label>
@@ -127,7 +129,7 @@ const atelier=(()=>{
    let comparison={},comparisonKey,supportRun=false;
    function read(k){return $(k).type==='checkbox'?$(k).checked:$(k).value}
    function restore(k,value){if(value!=null)$(k)[$(k).type==='checkbox'?'checked':'value']=value}
-   const keys=['grain','power','turbulent','direction','heat','zoom','lighting','reduction','softness','friction','reinforce'];
+   const keys=['cloth','weather','grain','power','turbulent','direction','heat','zoom','lighting','reduction','softness','friction','reinforce'];
    function sync(){
      for(const k of keys)v[k]=read(k);
      Object.assign(v,{fan,mode,angle,pitch,size:size?.value,pose:field('pose').value,
@@ -199,7 +201,13 @@ const atelier=(()=>{
      if(sim||read('heat'))paint();
      if(fan&&!raf)run();
    }
-   function ensure(){return sim||=drape.build(scene,{...material,type,grain:+read('grain')})}
+   const swatches={
+     silk:{gsm:60,bend:.08,cross:.04,length:.02},
+     linen:{gsm:165,bend:.46,cross:.03,length:.02},
+     denim:{gsm:360,bend:.84,cross:.06,length:.02},
+     knit:{gsm:190,bend:.18,cross:.55,length:.26}
+   };
+   function ensure(){return sim||=drape.build(scene,{...material,...swatches[read('cloth')],type,grain:+read('grain')})}
    function paint(){
      const strain=ensure().project($('heat').checked);
      peak=Math.max(strain,peak);
@@ -225,9 +233,12 @@ const atelier=(()=>{
      }
      $('report').textContent='Strain (99th percentile) '+(100*strain).toFixed(1)+'%  ·  Peak '+(peak*100).toFixed(1)+'%'+(supportNote?' · '+supportNote:'');
    }
-   function tick(){
+   let lastFrame=0,remainder=0;
+   function tick(now){
      raf=0;if(!alive||!scene||!canvas.isConnected)return;
-     for(let i=0;i<2;i++){
+     remainder+=lastFrame?Math.min(4,(now-lastFrame)*.12):2;lastFrame=now;
+     const iterations=Math.floor(remainder);remainder-=iterations;
+     for(let i=0;i<iterations;i++){
        if(test){
          const t=Math.min(1,++test.time/16);
          grab.dx=(test.support?.08:.205)*t;
@@ -242,9 +253,9 @@ const atelier=(()=>{
        ensure().step(grab,force?{force:force*.004*power,x:Math.cos(angle+scene.angle),z:Math.sin(angle+scene.angle),phase}:null);
      }
      paint();
-     if(fan||grab||wind||frames-->0)raf=requestAnimationFrame(tick);
+     frames-=iterations*.5; if(fan||grab||wind||frames>0)raf=requestAnimationFrame(tick);
    }
-   function run(){if(!alive)return;cancelAnimationFrame(raf);frames=58;raf=requestAnimationFrame(tick)}
+   function run(){if(!alive)return;cancelAnimationFrame(raf);lastFrame=remainder=0;frames=58;raf=requestAnimationFrame(tick)}
    function choose(value){
      mode=value;
      for(const k of ['pull','turn'])$(k).setAttribute('aria-pressed',String(k===mode));
@@ -252,9 +263,42 @@ const atelier=(()=>{
      $('report').textContent=value==='pull'?'Pull a fold, then release':'Drag to rotate';
    }
 
+   $('trace').onclick=()=>{if(fan){setFan(false);sync()}folio.trace(canvas)};
+   $('cloth').onchange=()=>{sim=null;grab=drag=test=null;sync();draw();if(scene)run()};
+   $('weather').onchange=()=>{
+     const choice={breeze:[23,0,true],walk:[42,-90,false],cross:[78,180,true]}[read('weather')];
+     if(!choice)return;
+     $('power').value=choice[0];$('direction').value=choice[1];$('turbulent').checked=choice[2];
+     $('power').oninput();setFan(true);sync();run();
+   };
+   for(const k of ['direction','power','turbulent'])$(k).addEventListener('input',()=>{$('weather').value=''});
    $('pull').onclick=()=>{choose('pull');sync()};
    $('turn').onclick=()=>{choose('turn');sync()};
    const listen=(name,handler)=>canvas.addEventListener(name,handler,true);
+   canvas.style.touchAction='none';
+   const touches=new Map();
+   let pinching=false,span=1,magnification=1,redraw=0;
+   function distance(){const [a,b]=touches.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+   listen('pointerdown',e=>{
+     if(e.pointerType!=='touch')return;
+     touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+     canvas.setPointerCapture(e.pointerId);
+     if(touches.size>=2){
+       pinching=true;span=distance();magnification=+read('zoom');
+       grab=drag=test=null;e.stopImmediatePropagation();e.preventDefault()
+     }
+   });
+   listen('pointermove',e=>{
+     if(!touches.has(e.pointerId)||!pinching)return;
+     e.stopImmediatePropagation();e.preventDefault();
+     touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+     if(touches.size!==2)return;
+     $('zoom').value=Math.round(fabricFit.clamp(magnification*distance()/span,70,350));
+     if(!redraw)redraw=requestAnimationFrame(()=>{redraw=0;if(alive)draw()});
+   });
+   for(const name of ['pointercancel','pointerup','lostpointercapture'])listen(name,e=>{
+     if(touches.delete(e.pointerId)&&!touches.size&&pinching){pinching=false;sync()}
+   });
    listen('pointerdown',e=>{
      if(!scene||mode!=='pull'||!e.isPrimary||e.button!==0)return;
      e.stopImmediatePropagation();
@@ -314,7 +358,7 @@ const atelier=(()=>{
    $('make-block').onclick=()=>{if(transfer)cutRoom.open(null,transfer.pattern,transfer)};
    $('relax').onclick=()=>{$('reduction').value=0;$('softness').value=50;sync();draw()};
    $('reset').onclick=()=>{setFan(false);stop();raf=0;sim=null;choose(mode);draw()};
-   $('zoom').oninput=draw;
+   $('zoom').oninput=()=>{draw();sync()};
    for(const [key,yaw] of [['front',0],['side',90],['back',180],['home',0]]){
      $(key).onclick=()=>{if(key==='home')$('zoom').value=100;tilt.value=0;rotate(yaw,0)};
    }
