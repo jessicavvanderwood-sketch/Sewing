@@ -23,9 +23,24 @@ const designRoom=(()=>{
    if(!write('checkpoints',node))return;
    current().checkpoint=node.id;workspace.data.design=designDraft;workspace.persist();return node;
  }
+ function differences(a,b){
+   const changed=[];
+   for(const field of ['model','name','cut','length','neckline','back','support','sleeve','fabric','closure','hemStyle','primary','accent','pocket','rise']){
+     if(a[field]!==b[field]&&b[field])changed.push(String(b[field]));
+   }
+   const x=a.fitAdjustments||{},y=b.fitAdjustments||{};
+   for(const k of Object.keys(garmentFit.fields)){
+     const delta=(y[k]||0)-(x[k]||0);
+     if(delta)changed.push(garmentFit.fields[k][0]+' '+(delta>0?'+':'')+delta+' cm');
+   }
+   for(const key of ['layers','slits','laceTrims','stitchDetails','seams','details','asymmetry']){
+     if(JSON.stringify(a[key])!==JSON.stringify(b[key]))changed.push(key+' updated');
+   }
+   return changed.join(' · ')||'Manual edits';
+ }
  function anchor(){
    const old=active();
-   return old&&JSON.stringify(old.design)===JSON.stringify(snapshot())?old:checkpoint(old?'Manual edits':designDraft.name||'Starting design')
+   return old&&JSON.stringify(old.design)===JSON.stringify(snapshot())?old:checkpoint(old?differences(old.design,designDraft):designDraft.name||'Starting design')
  }
  function switchDesign(d,node){
    const prev=designDraft;
@@ -128,6 +143,13 @@ const designRoom=(()=>{
      if(seen.has(n.id))return;seen.add(n.id);
      const section=document.createElement('section'),now=n.id===id();
      section.innerHTML='<button class="secondary" aria-current="'+now+'">'+esc(n.name)+'<small>'+time(n.time)+(now?' · current':'')+'</small></button>';
+     const parentNode=nodes.find(v=>v.id===n.parent);
+     if(parentNode){
+       const detail=differences(parentNode.design,n.design);
+       if(detail!==n.name&&detail!=='Manual edits'){
+         const hint=document.createElement('small');hint.textContent=detail;$('button',section).append(hint)
+       }
+     }
      parent.append(section);
      $('button',section).onclick=()=>{
        if(!anchor())return;switchDesign(n.design,n);display()
@@ -155,6 +177,8 @@ const designRoom=(()=>{
      };
      out.append(block)
    }
+   const todo=$('#ai-missing');
+   if(todo)todo.textContent=[...new Set(chat.flatMap(t=>safeList(t.missing)))].join(' · ')||'No new controls requested on this branch.';
    out.scrollTop=out.scrollHeight;
    return chat
  }
@@ -200,6 +224,7 @@ const designRoom=(()=>{
    values.slits=D.slits(designDraft).map(s=>[s.section,s.length]);
    const history=messages().slice(-5).map(t=>({user:t.prompt.slice(0,850),designer:String(t.reply).slice(0,750)}));
    const brief={model:designDraft.model,values,choices,limits,history,prompt};
+   if(JSON.stringify(brief).length>18000){status('Shorten your brief or reduce the recent context.');return}
    const job={id:crypto.randomUUID(),node:node.id,prompt,time:Date.now()};
    $('#ai-send').disabled=true;
    try{
@@ -238,7 +263,7 @@ const designRoom=(()=>{
    </section><section class="ai-side"><h3>Checkpoints</h3><p>Choose a version, then edit to branch. The original stays here.</p>
    <div id="ai-tree"></div><button id="ai-check">Save checkpoint</button>
    <details><summary>Reusable controls</summary><div id="ai-recipes"></div><button id="ai-remember">Save current settings</button></details>
-   <details><summary>New feature requests</summary><div id="ai-missing"></div></details>
+   <details><summary>New feature requests</summary><div id="ai-missing"></div><button id="ai-export" class="secondary">Export feature list</button></details>
    <details><summary>Prepare to sew</summary><p>Review movement and seam allowances. Custom panels, trims and unusual cuts need their own paper pieces. Verify fit on a test garment.</p><button id="ai-order">Create work order</button><button id="ai-brief" class="secondary">Download design brief</button></details>
    </section></div>`;
    $('#ai-close').onclick=()=>box.close();
@@ -246,7 +271,8 @@ const designRoom=(()=>{
    $('#ai-remember').onclick=()=>{
      const name=prompt('Name these reusable settings');if(!name?.trim())return;
      const fields=Object.keys(schema(designDraft).choices).filter(k=>k!=='addLayer'&&designDraft[k]!=null);
-     const patch=Object.fromEntries([...fields,'primary','accent','fitAdjustments'].filter(k=>designDraft[k]!=null).map(k=>[k,structuredClone(designDraft[k])]));
+     const patch=Object.fromEntries([...fields,'primary','accent'].filter(k=>designDraft[k]!=null).map(k=>[k,structuredClone(designDraft[k])]));
+     patch.fitAdjustments=Object.fromEntries(Object.keys(schema(designDraft).limits).map(k=>[k,designDraft.fitAdjustments?.[k]||0]));
      if(write('recipes',{id:createId(),name:name.slice(0,80),model:designDraft.model,patch}))recipes()
    };
    $('#ai-order').onclick=()=>{
@@ -255,6 +281,7 @@ const designRoom=(()=>{
      box.close();const form=$('#design-form');form.requestSubmit(form.querySelector('button[value="order"]'));
    };
    const gaps=()=>[...new Set(messages().flatMap(t=>safeList(t.missing)))];
+   $('#ai-export').onclick=()=>cutRoom.download('requested-sewing-controls.json',JSON.stringify({model:designDraft.model,missing:gaps(),settings:schema(designDraft)},null,2),'application/json');
    $('#ai-brief').onclick=()=>cutRoom.download('design-brief.json',JSON.stringify({design:snapshot(),versions:lineage(active()).map(n=>n.name),review:gaps(),checks:messages().flatMap(t=>safeList(t.checks))},null,2),'application/json');
    $('#ai-send').onclick=send;
    $('#ai-dismiss').onclick=()=>{if(confirm('Stop checking for this reply? A submitted request may still be billed.')){localStorage.removeItem(pendingKey);updateSend();status('Stopped waiting.')}};
