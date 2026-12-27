@@ -3,7 +3,7 @@ const designRoom=(()=>{
  const D=studioDesign,$=(s,r=document)=>r.querySelector(s),esc=v=>escape(v??'');
  const db=key=>state[key]||=[];
  const box=document.createElement('dialog');
- box.id='design-room';box.setAttribute('aria-label','Design with AI');document.body.append(box);
+ box.id='design-room';box.setAttribute('aria-label','Design inbox');document.body.append(box);
  const time=t=>new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
  const current=()=>workspace.data.draft;
  const root=()=>current().projectId||=createId();
@@ -182,59 +182,55 @@ const designRoom=(()=>{
    out.scrollTop=out.scrollHeight;
    return chat
  }
- const pendingKey='atelier-consult-pending';
- let polling=false;
- function pending(){return JSON.parse(localStorage.getItem(pendingKey)||'null')}
- function status(text){const el=$('#ai-status');if(el)el.textContent=text}
- async function receive(){
-   if(polling)return;
-   const job=pending();if(!job)return;
-   polling=true;
-   try{
-     for(let n=0;n<30&&pending()?.id===job.id;n++){
-       const result=await window.studioConsult(job.id);
-       if(result){
-         if(result.error){status(String(result.error));localStorage.removeItem(pendingKey);return}
-         if(!db('consultations').some(c=>c.id===job.id)&&!write('consultations',{...result,...job}))return;
-         localStorage.removeItem(pendingKey);
-         if(box.open){messages();status('Reply received. Review the changes before applying.')}
-         else notify('Reply saved in Design with AI.');
-         return
+ function status(text){$('#ai-status').textContent=text}
+ function getProposals(payload,design){
+   if(payload?.version!==1||!Array.isArray(payload.proposals))throw Error('Choose a studio proposal file (version 1).');
+   const cards=[];
+   for(const entry of payload.proposals){
+     if(!entry||typeof entry.id!=='string'||!entry.id||typeof entry.title!=='string'||!Object.hasOwn(D.silhouettes,entry.model))continue;
+     const match=entry.model===design.model;
+     const {patch,missing}=match?validate(design,entry.patch):{patch:{},missing:[]};
+     cards.push({id:entry.id,title:entry.title,match,model:entry.model,patch,missing:[...safeList(entry.missing),...missing],
+       notes:typeof entry.notes==='string'?entry.notes:'',checks:safeList(entry.checks)});
+   }
+   return cards;
+ }
+ function showProposals(data){
+   const cards=getProposals(data,designDraft);
+   const out=$('#ai-cards');out.replaceChildren();
+   status(cards.length?cards.length+' proposal'+(cards.length===1?'':'s')+' available.':'No proposals yet. Describe your project in the original ChatGPT conversation.');
+   for(const p of cards.slice().reverse()){
+     const a=document.createElement('article');a.className='proposal-card';
+     a.innerHTML='<h3>'+esc(p.title)+'</h3><p>'+esc(p.notes)+'</p>';
+     out.append(a);
+     if(!p.match){a.innerHTML+='<small>Open a '+esc(D.silhouettes[p.model].label)+' draft to use this proposal.</small>';continue}
+     const applied=db('checkpoints').find(n=>n.project===root()&&n.proposal===p.id);
+     const details=summary(p.patch);
+     if(details)a.innerHTML+='<p class="changes">'+esc(details)+'</p>';
+     if(p.missing.length)a.innerHTML+='<p><b>Manual review</b> · '+esc(p.missing.join(' · '))+'</p>';
+     for(const check of p.checks)a.innerHTML+='<p>□ '+esc(check)+'</p>';
+     const b=document.createElement('button');
+     b.textContent=applied?'Open saved branch':details?'Apply as new branch':'No changes to apply';
+     b.disabled=!applied&&!details;
+     b.onclick=()=>{
+       if(applied){if(!anchor())return;switchDesign(applied.design,applied);display();return}
+       if(commit(revise(designDraft,p.patch),p.title,{proposal:p.id,patch:p.patch,checks:p.checks,missing:p.missing,notes:p.notes})){
+         box.close();notify('Saved as a new branch. Check the fit in Studio.')
        }
-       if(document.hidden)return;
-       await new Promise(resolve=>setTimeout(resolve,4500));
-     }
-     status('Still waiting. Check the reply again without resending.')
-   }catch(e){status('Check your connection and tap Check reply. '+e.message)}
-   finally{polling=false;updateSend()}
+     };
+     a.append(b);
+   }
  }
- function updateSend(){
-   const send=$('#ai-send');if(!send)return;
-   send.textContent=pending()?'Check reply':'Send';send.disabled=polling;
-   $('#ai-dismiss').hidden=!pending();
- }
- async function send(){
-   if(pending()){receive();updateSend();return}
-   const input=$('#ai-input'),prompt=input.value.trim();
-   if(!prompt){input.focus();return}
-   const node=anchor();if(!node)return;
-   const {choices,limits}=schema(designDraft);
-   const values=Object.fromEntries([...Object.keys(choices),'primary','accent','fitAdjustments','fabricSettings'].filter(k=>designDraft[k]!==undefined).map(k=>[k,designDraft[k]]));
-   values.layers=D.layers(designDraft).map(l=>l.kind);
-   values.slits=D.slits(designDraft).map(s=>[s.section,s.length]);
-   const history=messages().slice(-5).map(t=>({user:t.prompt.slice(0,850),designer:String(t.reply).slice(0,750)}));
-   const brief={model:designDraft.model,values,choices,limits,history,prompt};
-   if(JSON.stringify(brief).length>18000){status('Shorten your brief or reduce the recent context.');return}
-   const job={id:crypto.randomUUID(),node:node.id,prompt,time:Date.now()};
-   $('#ai-send').disabled=true;
+ let requestNo=0;
+ async function refresh(){
+   const ticket=++requestNo;
+   status('Checking private inbox…');
    try{
-     localStorage.setItem(pendingKey,JSON.stringify(job));
-     await window.studioConsult(job.id,brief);
-     input.value='';status('Sent. Waiting for the private designer…');receive()
+     const data=await window.readDesignInbox();
+     if(ticket===requestNo&&box.open)showProposals(data)
    }catch(e){
-     if(e.message.startsWith('Studio:'))localStorage.removeItem(pendingKey);
-     status(e.message+' Check the private workflow before resending.')
-   }finally{updateSend()}
+     if(ticket===requestNo)status(e.message.startsWith('Studio: ')?e.message.slice(8):'Inbox unavailable. Check Sync or load a proposal file below.')
+   }
  }
  function recipes(){
    const el=$('#ai-recipes');
@@ -252,14 +248,14 @@ const designRoom=(()=>{
  }
  function display(){
    if(!anchor())return;
-   box.innerHTML=`<div class="ai-title"><h2>Design with AI</h2><button class="secondary" id="ai-close">Back to studio</button></div>
+   box.innerHTML=`<div class="ai-title"><h2>Design inbox</h2><button class="secondary" id="ai-close">Back to studio</button></div>
    <div class="ai-layout"><section class="ai-main">
    <small>${esc(designDraft.name||'Untitled')} · ${esc(designDraft.cut)} · ${esc(designDraft.fabric)}</small>
-   <div id="ai-messages"></div>
-   <textarea id="ai-input" rows="3" maxlength="1800" aria-label="Message designer" placeholder="Tell me about the fabric you bought and the dress you imagine…"></textarea>
-   <div class="ai-sendbar"><button id="ai-send">Send</button><button id="ai-dismiss" class="secondary" hidden>Stop waiting</button><span id="ai-status" role="status"></span></div>
-   <small>Send shares your prompt, recent exchange, design settings and fabric choices with OpenAI through your private GitHub workflow. Private history retains replies. API usage is billed separately. Replies may take a minute.</small>
-   <details><summary>Connect the designer</summary>On a synced device, add your OpenAI project key as a <a target="_blank" rel="noreferrer" href="https://github.com/jessicavvanderwood-sketch/Sewing-Private/settings/secrets/actions/new">private GitHub Actions secret</a> named OPENAI_API_KEY. Never put the key in a prompt.</details>
+   <p>Describe your fabric and ideas in our ChatGPT conversation. Open this inbox to review any proposal saved there. Your current draft stays intact.</p>
+   <button id="ai-refresh">Check for designs</button>
+   <p id="ai-status" role="status"></p><div id="ai-cards"></div>
+   <details><summary>Use a proposal file</summary><p>Load a studio JSON proposal saved from chat, even when offline.</p><input type="file" id="ai-file" accept=".json,application/json"></details>
+   <details id="ai-old" hidden><summary>Earlier consultations</summary><div id="ai-messages"></div></details>
    </section><section class="ai-side"><h3>Checkpoints</h3><p>Choose a version, then edit to branch. The original stays here.</p>
    <div id="ai-tree"></div><button id="ai-check">Save checkpoint</button>
    <details><summary>Reusable controls</summary><div id="ai-recipes"></div><button id="ai-remember">Save current settings</button></details>
@@ -280,15 +276,22 @@ const designRoom=(()=>{
      if(!checkpoint('Construction review'))return;
      box.close();const form=$('#design-form');form.requestSubmit(form.querySelector('button[value="order"]'));
    };
-   const gaps=()=>[...new Set(messages().flatMap(t=>safeList(t.missing)))];
+   const trail=()=>lineage(active());const gaps=()=>[...new Set([...trail(),...messages()].flatMap(t=>safeList(t.missing)))];
    $('#ai-export').onclick=()=>cutRoom.download('requested-sewing-controls.json',JSON.stringify({model:designDraft.model,missing:gaps(),settings:schema(designDraft)},null,2),'application/json');
-   $('#ai-brief').onclick=()=>cutRoom.download('design-brief.json',JSON.stringify({design:snapshot(),versions:lineage(active()).map(n=>n.name),review:gaps(),checks:messages().flatMap(t=>safeList(t.checks))},null,2),'application/json');
-   $('#ai-send').onclick=send;
-   $('#ai-dismiss').onclick=()=>{if(confirm('Stop checking for this reply? A submitted request may still be billed.')){localStorage.removeItem(pendingKey);updateSend();status('Stopped waiting.')}};
-   tree();recipes();messages();updateSend();
+   $('#ai-brief').onclick=()=>cutRoom.download('design-brief.json',JSON.stringify({design:snapshot(),versions:lineage(active()).map(n=>n.name),review:gaps(),checks:[...trail(),...messages()].flatMap(t=>safeList(t.checks)),notes:trail().map(n=>n.notes).filter(Boolean)},null,2),'application/json');
+   $('#ai-refresh').onclick=refresh;
+   $('#ai-file').onchange=async e=>{
+     const file=e.target.files[0];if(!file)return;
+     const ticket=++requestNo;
+     try{
+       if(file.size>300000)throw Error();
+       const data=JSON.parse(await file.text());if(ticket===requestNo)showProposals(data)
+     }catch{status('Select a valid studio proposal JSON file up to 300 KB.')}
+   };
+   tree();recipes();$('#ai-old').hidden=!messages().length;
    $('#ai-missing').textContent=gaps().join(' · ')||'No new controls requested on this branch.';
-   if(!box.open)box.showModal();$('#ai-messages').scrollTop=$('#ai-messages').scrollHeight;
-   if(pending())receive()
+   if(!box.open)box.showModal();
+   refresh()
  }
  function mount(){
    for(const prefix of ['design','fit']){
@@ -297,11 +300,11 @@ const designRoom=(()=>{
    }
    const form=$('#design-form');
    if(form&&!$('#design-ai')){
-     const b=document.createElement('button');b.type='button';b.id='design-ai';b.textContent='Design with AI  ↗';b.onclick=display;form.prepend(b);
+     const b=document.createElement('button');b.type='button';b.id='design-ai';b.textContent='Design inbox  ↗';b.onclick=display;form.prepend(b);
    }
    const launch=$('.f-launch');
    if(launch&&!$('.ai-start',launch)){
-     const b=document.createElement('button');b.className='ai-start';b.innerHTML='<b>Design with AI</b><small>Chat & checkpoints</small>';
+     const b=document.createElement('button');b.className='ai-start';b.innerHTML='<b>Design inbox</b><small>ChatGPT & checkpoints</small>';
      b.onclick=()=>{
        if(!workspace.data.design){designDraft=workspace.blank();workspace.useDraft()}
        else location.hash='design';
@@ -312,5 +315,5 @@ const designRoom=(()=>{
  let requested=false;
  new MutationObserver(()=>{if(!requested){requested=true;requestAnimationFrame(()=>{requested=false;mount()})}}).observe(view,{childList:true,subtree:true});
  mount();
- return {validate,revise,schema}
+ return {validate,revise,schema,getProposals}
 })();

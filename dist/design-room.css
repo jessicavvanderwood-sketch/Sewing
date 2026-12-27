@@ -24,3 +24,9 @@
 @media(min-width:1101px){.f-launch{grid-template-columns:repeat(5,1fr)}}
 @media(max-width:1100px){.f-launch .ai-start{grid-column:1/-1}.quick-fit button{min-height:44px}}
 @media(max-width:720px){.ai-layout{grid-template-columns:1fr}#design-room{padding:10px}.ai-side{max-height:none}.ai-title h2{font-size:22px}}
+
+.proposal-card{border:1px solid var(--line);border-radius:15px;padding:15px;margin:14px 0;line-height:1.45}
+.proposal-card .changes{color:var(--sage);font-weight:600}
+#ai-cards{max-height:52dvh;overflow:auto}
+#ai-file{max-width:100%}
+#design-room [hidden]{display:none!important}
