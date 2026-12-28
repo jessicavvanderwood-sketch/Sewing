@@ -16,3 +16,8 @@
 .pattern-art button.rose-portrait{width:100%;display:grid;place-items:center;padding:0;background:#ead8ca;border:0;border-radius:0}
 .pattern-art button.rose-portrait canvas{height:235px;width:auto;max-width:100%;object-fit:contain}
 @media(max-width:520px){#rose-look button{padding:7px 9px;font-size:13px}#rose-look .rose-caption{font-size:14px}}
+#view .rose-feature{display:flex;width:100%;align-items:center;gap:16px;flex-wrap:wrap;justify-content:space-between;text-align:left;background:#f9e9e5;color:#642c41;border:1px solid #e6c9c6;border-radius:16px;padding:16px;margin:0 0 18px;white-space:normal}
+#view .rose-feature span{flex:1 1 200px;font:26px/1.2 Georgia,serif}
+#view .rose-feature small{display:block;font:14px/1.4 system-ui;margin-top:5px;color:#68454b;text-transform:none;letter-spacing:normal}
+#view .rose-feature canvas{width:min(100%,460px);height:auto;border-radius:10px}
+#view .rose-feature strong{padding:12px;background:#74334c;color:white;border-radius:12px;font:600 14px system-ui}
