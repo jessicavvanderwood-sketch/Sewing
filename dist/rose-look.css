@@ -1,0 +1,18 @@
+#rose-look{box-sizing:border-box;background:#fffbf7;color:#402831;width:min(1180px,96vw);max-width:96vw;max-height:95dvh;border:0;border-radius:20px;padding:clamp(12px,2vw,26px);text-align:center;overflow:auto}
+#rose-look::backdrop{background:#2f201fba;backdrop-filter:blur(7px)}
+#rose-look .rose-head{display:flex;align-items:center;justify-content:space-between;text-align:left}
+#rose-look small{font:12px/1.4 system-ui;color:#735e58}
+#rose-look h2{font:30px Georgia;margin:1px 0}
+#rose-look .rose-angles{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:10px 0}
+#rose-look button{padding:9px 13px;min-height:42px;font-size:14px;border-radius:12px}
+#rose-look .rose-angles button{background:#f1e5de;color:#512933;border:0}
+#rose-look .rose-angles button[aria-pressed=true]{background:#773b50;color:#fff}
+#rose-look .rose-stage{background:#f2e6de;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+#rose-look .rose-load{padding:45px 8px}
+#rose-look canvas{display:block;max-width:100%;max-height:calc(94dvh - 218px);width:auto;height:auto;touch-action:pan-y pinch-zoom}
+#rose-look [hidden]{display:none!important}
+#rose-look .rose-caption{font:17px Georgia;margin:12px 0 3px}
+.pattern-art:has(.rose-portrait)>canvas[data-form]{display:none}
+.pattern-art button.rose-portrait{width:100%;display:grid;place-items:center;padding:0;background:#ead8ca;border:0;border-radius:0}
+.pattern-art button.rose-portrait canvas{height:235px;width:auto;max-width:100%;object-fit:contain}
+@media(max-width:520px){#rose-look button{padding:7px 9px;font-size:13px}#rose-look .rose-caption{font-size:14px}}

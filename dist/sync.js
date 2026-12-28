@@ -83,6 +83,14 @@ async function verify(token){
  if(info.private!==true||info.full_name!==repo||!info.permissions?.push)fail('Use the private Sewing-Private repository with write access.');
  return info;
 }
+window.readStudioLooks=async ()=>{
+ const link=await storage('link');
+ if(!link)return null;
+ const info=await verify(link.token);
+ if(info.id!==link.id)fail('Check your private repository.');
+ const data=await request(link.token,'/contents/studio-looks-v1.json',{raw:true});
+ return data?.version===1?data.looks:null;
+};
 window.readDesignInbox=async ()=>{
  const link=await storage('link');
  if(!link)fail('Connect this device through Sync on Home or use a proposal file.');
@@ -175,7 +183,7 @@ $('connect').onclick=async()=>{
    const info=await verify(token);
    const old=await storage('link');
    if(old&&old.id!==info.id)fail('Repository changed. Disconnect first.');
-   await storage('link',{...old,token,id:info.id});connected=true;
+   await storage('link',{...old,token,id:info.id});connected=true;window.dispatchEvent?.(new Event("studio-link-change"));
    status('Syncing…','Connected. Return Home to load updates.');
    panel.close();previous='';started=0;
  }catch(e){status('Check setup',e.message?.startsWith('Studio: ')?e.message.slice(8):'Could not connect. Check network and browser storage.');return}
@@ -184,7 +192,7 @@ $('connect').onclick=async()=>{
 };
 $('off').onclick=async()=>{
  if(busy)return;
- await storage('link',null);connected=false;
+ await storage('link',null);connected=false;window.dispatchEvent?.(new Event("studio-link-change"));
  status('Sync','Disconnected on this device. Private GitHub history and local designs were kept.');
 };
 $('now').onclick=()=>{panel.close();started=0;sync(true)};
